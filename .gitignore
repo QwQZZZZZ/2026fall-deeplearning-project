@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Experiment artefacts
+runs/
+outputs/
+data/
+!data/.gitkeep
+*.pth
+*.pt
+*.ckpt
+
+# Tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated text dump of the reference paper
+reference/_geodesic_hof.txt

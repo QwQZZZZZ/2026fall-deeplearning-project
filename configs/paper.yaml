@@ -1,0 +1,101 @@
+# Paper configuration: "Geodesic-HOF: 3D Reconstruction Without Cutting Corners"
+# (Wang, Mitchell, Isler, Lee, AAAI 2021, arXiv:2006.07981)
+#
+# Values in comments marked [paper] are stated in the paper or its
+# supplementary material.  Values marked [assumed] are not specified and are
+# documented in docs/REPRODUCTION.md.
+#
+# Usage:
+#   python -m geohof.train --config configs/paper.yaml data.root=/path/to/ShapeNet
+#   torchrun --nproc_per_node=4 -m geohof.train --config configs/paper.yaml data.root=...
+
+run:
+  name: geohof
+  out_dir: runs
+  seed: 0
+  dist: none
+
+data:
+  name: manifest
+  root: data/ShapeNet           # <-- point this at the OccNet-preprocessed ShapeNet
+  manifest_dir: manifest
+  splits: {train: train.json, val: val.json, test: test.json}
+  image_size: 224               # [assumed] 3D-R2N2 renders are 224x224
+  num_views: 24                 # [paper] 24 images per object
+  train_views: null             # [paper] all 24 views are used for training
+  eval_view: 0                  # first view for evaluation
+  num_workers: 16
+  gt_points: 10000              # HOF samples 10,000 surface points [paper, HOF]
+  geo_points: 2000              # [assumed] graph density for Dijkstra
+  geo_knn: 10                   # [assumed] kNN graph degree
+  geo_cache_size: 8
+  augment: false
+
+model:
+  domain: sphere_volume         # [paper] uniform in the interior of the unit sphere
+  lifting_dim: 9                # K = 9 (AAAI Figure 1 caption)
+  encoder:
+    arch: resnet18              # [assumed] paper only says "a CNN", 512-d feature
+    pretrained: false           # [paper, patent] trained from scratch
+    out_dim: 512                # [paper] 512-dimensional image feature
+  hof:
+    hidden: [128, 128, 128, 128]  # [paper] recovered Figure 5
+    activation: relu
+    dropout: 0.0
+  mapping:
+    hidden: [128, 128, 128]     # [assumed] widths not stated; 4 parameter blocks
+    activation: relu
+    weight_scaling: fan_in
+
+loss:
+  chamfer:
+    weight: 1.0                 # [paper] lambda_C
+    mode: l2
+  geodesic:
+    weight: 0.1                 # [paper] lambda_G
+    knn: 3                      # [assumed] k in Eq. 4-7 is not stated
+    sigma: 1.0                  # [paper] unit-bandwidth Gaussian
+    chunk: 512
+
+optim:
+  name: adam                    # [paper] Adam
+  lr: 1.0e-5                    # [paper]
+  weight_decay: 0.0
+  betas: [0.9, 0.999]
+  grad_clip: null
+  amp: auto                     # bf16 on Ampere+, fp16 on V100/T4
+  grad_accum: 1
+
+train:
+  epochs: 5                     # [paper] 5 epochs over all 24 views
+  num_points: 1000              # [paper, HOF] predicted points per step
+  batch_size: 1                 # [paper] batch size 1
+  log_every: 50
+  val_every: 1
+  val_objects: 128
+  val_points: 10000
+  checkpoint_every: 1
+  keep_last: 5
+
+eval:
+  num_points: 100000            # [paper] 100k samples
+  num_gt_points: 100000         # [paper] 100k GT samples
+  batch_size: 1
+  chunk: 8192
+  max_objects: null
+  chamfer:
+    mode: l1                    # OccNet/paper convention: 0.5*(accuracy+completeness)
+    scale: 10.0                 # units of 1/10 bbox
+  normals:
+    knn: 30                     # [assumed] neighbourhood size for PCA
+    space: both                 # report Ours (Euc) and Ours (Geo), Table 2
+  geodesic_error: false
+
+apps:
+  charts: {k: 6, num_points: 20000, tsne: true, seed: 0}
+  mesh:
+    charts: 20                  # [paper] 20 charts
+    steps: 100                  # [paper] 100 gradient steps per object
+    hidden: [128, 128, 128]
+    grid: 32
+    lr: 1.0e-3

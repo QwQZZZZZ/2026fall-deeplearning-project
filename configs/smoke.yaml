@@ -1,0 +1,59 @@
+# Fast smoke-test configuration (synthetic primitives, ~1 minute on a laptop).
+#
+#   python -m geohof.train --config configs/smoke.yaml
+#
+# It exercises the full pipeline (data -> geodesic graph -> training with the
+# geodesic loss -> validation metrics -> checkpointing) on a tiny model.  It is
+# NOT a reproduction run: the encoder is a small CNN, images are 64x64 and only
+# a few objects/views are used.
+
+run:
+  name: smoke
+  out_dir: runs
+  seed: 0
+
+data:
+  name: synthetic
+  num_workers: 0
+  image_size: 64
+  num_views: 4
+  gt_points: 1000
+  geo_points: 300
+  geo_knn: 10
+  geo_cache_size: 2
+  synthetic:
+    num_objects: 4
+    views: 4
+    shapes: [sphere, cube, torus, cone]
+
+model:
+  domain: sphere_volume
+  lifting_dim: 5
+  encoder: {arch: smallcnn, out_dim: 128}
+  hof: {hidden: [64, 64]}
+  mapping: {hidden: [64, 64], weight_scaling: fan_in}
+
+loss:
+  chamfer: {weight: 1.0, mode: l2}
+  geodesic: {weight: 0.1, knn: 3, sigma: 1.0, chunk: 128}
+
+optim: {name: adam, lr: 1.0e-4, amp: off, grad_accum: 1}
+
+train:
+  epochs: 2
+  num_points: 128
+  batch_size: 1
+  log_every: 5
+  val_every: 1
+  val_objects: 2
+  val_points: 256
+  max_steps: 40
+  checkpoint_every: 1
+  keep_last: 2
+
+eval:
+  num_points: 512
+  num_gt_points: 512
+  chunk: 256
+  chamfer: {mode: l1, scale: 10.0}
+  normals: {knn: 8, space: geo}

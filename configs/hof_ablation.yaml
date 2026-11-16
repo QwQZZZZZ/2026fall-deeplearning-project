@@ -1,0 +1,52 @@
+# Ablation: regular HOF (no geodesic supervision), reproducing Table 4 / Figure 6.
+#
+#   python -m geohof.train --config configs/hof_ablation.yaml data.root=/data/ShapeNet \
+#       data.manifest_dir=/data/ShapeNet/geohof_meta/manifest --run-dir runs/hof_ablation
+#
+# Everything else is identical to configs/paper.yaml, so the only difference
+# between the two runs is lambda_G.
+run:
+  name: hof_ablation
+  out_dir: runs
+  seed: 0
+
+data:
+  name: manifest
+  root: data/ShapeNet
+  manifest_dir: manifest
+  num_views: 24
+  gt_points: 10000
+  geo_points: 2000
+  geo_knn: 10
+  geo_cache_size: 8
+
+model:
+  domain: sphere_volume
+  lifting_dim: 9
+  encoder: {arch: resnet18, pretrained: false, out_dim: 512}
+  hof: {hidden: [128, 128, 128, 128], activation: relu}
+  mapping: {hidden: [128, 128, 128], activation: relu, weight_scaling: fan_in}
+
+loss:
+  chamfer: {weight: 1.0, mode: l2}
+  geodesic:
+    weight: 0.0          # <-- no geodesic supervision (HOF baseline)
+    knn: 3
+    sigma: 1.0
+
+optim: {name: adam, lr: 1.0e-5, amp: auto, grad_accum: 1}
+
+train:
+  epochs: 5
+  num_points: 1000
+  batch_size: 1
+  log_every: 50
+  val_every: 1
+  val_objects: 128
+  val_points: 10000
+
+eval:
+  num_points: 100000
+  num_gt_points: 100000
+  chamfer: {mode: l1, scale: 10.0}
+  normals: {knn: 30, space: both}
