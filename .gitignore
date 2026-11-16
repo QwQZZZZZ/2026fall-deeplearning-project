@@ -8,7 +8,7 @@ dist/
 # Experiment artefacts
 runs/
 outputs/
-data/
+/data/
 !data/.gitkeep
 *.pth
 *.pt
