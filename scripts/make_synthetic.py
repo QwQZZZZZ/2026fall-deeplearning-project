@@ -18,10 +18,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
 import numpy as np
+
+if __name__ == "__main__" and not __package__:
+    # Direct execution adds scripts/ to sys.path. Resolve geohof from this checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from geohof.config import load_config
 from geohof.data.synthetic import SyntheticDataset
