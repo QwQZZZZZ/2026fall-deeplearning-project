@@ -15,6 +15,8 @@ import argparse
 import csv
 import glob
 import json
+import math
+from collections import Counter
 from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -45,19 +47,66 @@ def expand_inputs(patterns: Sequence[str]) -> List[Path]:
     return unique
 
 
+def validate_shards(metrics_list):
+    if not metrics_list:
+        raise ValueError("no shards supplied")
+    first = metrics_list[0]
+    required = {"shard", "num_shards", "protocol", "expected_num_objects", "evaluated_items",
+                "overall", "per_category", "per_category_counts", "num_objects"}
+    seen_shards, seen_items = set(), set()
+    keys = set(first.get("overall", {}))
+    if not keys:
+        raise ValueError("empty metrics")
+    for metrics in metrics_list:
+        if required - metrics.keys():
+            raise ValueError(f"missing shard metadata {sorted(required - metrics.keys())}; re-run evaluation")
+        if metrics["protocol"] != first["protocol"]:
+            raise ValueError("incompatible checkpoint/dataset/evaluation protocol")
+        index, count = metrics["shard"], metrics["num_shards"]
+        if type(index) is not int or type(count) is not int or count < 1 or not 0 <= index < count:
+            raise ValueError("invalid shard index/count")
+        if count != first["num_shards"] or index in seen_shards:
+            raise ValueError("inconsistent or duplicate shards")
+        seen_shards.add(index)
+        objects = metrics["num_objects"]
+        if type(objects) is not int or objects <= 0 or objects != metrics["expected_num_objects"]:
+            raise ValueError("incomplete shard (max-objects/subset runs cannot be merged as full results)")
+        items = metrics["evaluated_items"]
+        if len(items) != objects:
+            raise ValueError("object count does not match evaluated items")
+        item_counts = Counter()
+        for item in items:
+            identity = (item["id"], item["view"])
+            if identity in seen_items:
+                raise ValueError(f"overlapping evaluation items: {identity}")
+            seen_items.add(identity)
+            item_counts[item["category"]] += 1
+        if dict(item_counts) != metrics["per_category_counts"]:
+            raise ValueError("category counts do not match evaluated items")
+        if set(item_counts) != set(metrics["per_category"]):
+            raise ValueError("missing category results")
+        for values in [metrics["overall"], *metrics["per_category"].values()]:
+            if set(values) != keys or not all(math.isfinite(float(v)) for v in values.values()):
+                raise ValueError("inconsistent metric keys or non-finite metrics")
+        for key in keys:
+            expected = sum(metrics["per_category"][c][key] * n for c, n in item_counts.items()) / objects
+            if not math.isclose(expected, metrics["overall"][key], rel_tol=1e-6, abs_tol=1e-8):
+                raise ValueError("overall metrics disagree with category counts/results")
+    if seen_shards != set(range(first["num_shards"])):
+        raise ValueError("missing shards; all shards are required")
+
+
 def merge(metrics_list: Sequence[Dict]) -> Dict:
+    validate_shards(metrics_list)
     total_objects = 0
     metric_sums: Dict[str, float] = defaultdict(float)
     category_sums: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
     category_counts: Dict[str, int] = defaultdict(int)
 
     for metrics in metrics_list:
-        counts = metrics.get("per_category_counts")
-        overall = metrics.get("overall", {})
-        if counts is None:  # older files: fall back to object count
-            category = next(iter(metrics.get("per_category", {})), "")
-            counts = {category: metrics.get("num_objects", 0)} if category else {}
-        objects = metrics.get("num_objects", sum(counts.values()))
+        counts = metrics["per_category_counts"]
+        overall = metrics["overall"]
+        objects = metrics["num_objects"]
         total_objects += int(objects)
         for key, value in overall.items():
             metric_sums[key] += float(value) * int(objects)
@@ -89,6 +138,8 @@ def merge(metrics_list: Sequence[Dict]) -> Dict:
         "per_category_counts": dict(category_counts),
         "num_objects": total_objects,
         "num_shards": len(metrics_list),
+        "protocol": metrics_list[0]["protocol"],
+        "evaluated_items": [item for metrics in metrics_list for item in metrics["evaluated_items"]],
     }
 
 
@@ -114,8 +165,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         writer = csv.writer(handle)
         keys = sorted(merged["overall"])
         writer.writerow(["category", *keys])
-        writer.writerow(["mean", *[f"{merged['overall'][key]:.6f}" for key in keys]])
-        writer.writerow(["mean-of-classes", *[f"{merged['category_mean'].get(key, float('nan')):.6f}" for key in keys]])
+        writer.writerow(["object_mean", *[f"{merged['overall'][key]:.6f}" for key in keys]])
+        writer.writerow(["mean", *[f"{merged['category_mean'].get(key, float('nan')):.6f}" for key in keys]])
         for category, values in sorted(merged["per_category"].items()):
             writer.writerow([category, *[f"{values.get(key, float('nan')):.6f}" for key in keys]])
 

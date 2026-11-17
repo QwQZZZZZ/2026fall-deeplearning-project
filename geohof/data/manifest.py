@@ -55,7 +55,44 @@ def load_manifest(path: str | Path) -> List[Dict[str, Any]]:
         records = records["objects"]
     if not isinstance(records, list) or not records:
         raise ValueError(f"manifest {path} must be a non-empty JSON list")
+    validate_records(records, str(path))
     return records
+
+
+def validate_records(records, source="manifest"):
+    """Validate identities and the public manifest schema without loading files."""
+    seen = set()
+    for index, record in enumerate(records):
+        label = f"{source}: record {index}"
+        if not isinstance(record, dict):
+            raise ValueError(f"{label}: expected an object")
+        for key in ("id", "category", "gt"):
+            if not isinstance(record.get(key), str) or not record[key].strip():
+                raise ValueError(f"{label}: missing/non-string {key}")
+        if record["id"] in seen:
+            raise ValueError(f"{label}: duplicate id {record['id']}")
+        seen.add(record["id"])
+        images = record.get("images")
+        if not isinstance(images, list) or not images or any(
+            not isinstance(p, str) or not p.strip() for p in images
+        ):
+            raise ValueError(f"{label}: images must be a non-empty list of paths")
+        if len(set(images)) != len(images):
+            raise ValueError(f"{label}: duplicate image paths")
+        if record.get("gt_normals") is not None and not isinstance(record["gt_normals"], str):
+            raise ValueError(f"{label}: gt_normals must be a path")
+
+
+def validate_geometry(points, normals=None, source="ground truth"):
+    if points.ndim != 2 or points.shape[1] != 3 or len(points) == 0:
+        raise ValueError(f"{source}: expected non-empty points of shape (N, 3)")
+    if not np.isfinite(points).all():
+        raise ValueError(f"{source}: points contain NaN/Inf")
+    if normals is not None:
+        if normals.shape != points.shape or not np.isfinite(normals).all():
+            raise ValueError(f"{source}: normals must be finite and match points shape")
+        if (np.linalg.norm(normals, axis=1) < 1e-8).any():
+            raise ValueError(f"{source}: zero-length normals")
 
 
 class ManifestDataset(Dataset):
@@ -88,6 +125,12 @@ class ManifestDataset(Dataset):
         self.config = config
         self.split = split
         self.views = list(views) if views is not None else list(range(int(config.data.num_views)))
+        validate_records(self.records)
+        if not self.views or min(self.views) < 0 or len(set(self.views)) != len(self.views):
+            raise ValueError("views must be non-empty, non-negative and unique")
+        for record in self.records:
+            if max(self.views) >= len(record["images"]):
+                raise ValueError(f"{record['id']}: requested view is missing")
         self.need_geodesic = bool(need_geodesic)
         self.need_normals = bool(need_normals)
 
@@ -166,6 +209,7 @@ class ManifestDataset(Dataset):
                 f"{gt_path} has no normals and record has no 'gt_normals'; "
                 "normal-consistency evaluation needs GT normals"
             )
+        validate_geometry(points, normals, str(gt_path))
 
         rng = np.random.default_rng(stable_seed_from_string(str(record["id"])))
         total = points.shape[0]

@@ -10,9 +10,10 @@ The Geodesic-HOF paper inherits the evaluation protocol of Occupancy Networks
 * express distances in units of ``1/10 * max bbox edge``, i.e. multiply by 10
   for objects normalised to a unit bounding box.
 
-OccNet's Table 1 numbers (3D-R2N2 0.278, PSGN 0.215, Pix2Mesh 0.216,
-AtlasNet 0.175, OccNet 0.215) are reproduced exactly by that recipe, and
-Geodesic-HOF's Table 1 copies them, so the same convention is used here.
+This reproduction uses OccNet's comparison convention. The supplied arXiv v1
+instead describes squared, summed distances in Eq. 2; see docs/B_EVALUATION.md
+for that ambiguity. Metric agreement does not establish reproduction of any
+published numerical result.
 
 ``mode="l2"`` returns the mean *squared* distances instead (OccNet's
 ``chamfer-L2``), in which case the natural unit is (1/10)^2 and the reported
@@ -77,6 +78,9 @@ class ChamferMetric:
     def __call__(self, pred: torch.Tensor, gt: torch.Tensor) -> Dict[str, float]:
         pred_np = _to_numpy(pred)
         gt_np = _to_numpy(gt)
+        for name, points in (("pred", pred_np), ("gt", gt_np)):
+            if points.ndim != 2 or points.shape[1] != 3 or len(points) == 0 or not np.isfinite(points).all():
+                raise ValueError(f"{name}: expected non-empty finite points (N, 3)")
         gt_tree = cKDTree(gt_np)
         pred_tree = cKDTree(pred_np)
 

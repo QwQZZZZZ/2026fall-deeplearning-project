@@ -103,6 +103,7 @@ class SyntheticDataset(Dataset):
         self.split = split
         self.shapes: List[str] = list(synthetic.shapes) or list(SHAPES)
         self.num_objects = int(num_objects if num_objects is not None else synthetic.num_objects)
+        self.object_indices = list(range(self.num_objects))
         self.num_views = int(synthetic.views)
         self.views = list(views) if views is not None else list(range(self.num_views))
         self.need_geodesic = bool(need_geodesic)
@@ -126,6 +127,7 @@ class SyntheticDataset(Dataset):
     def __getitem__(self, index: int) -> Dict[str, Any]:
         num_views = len(self.views)
         object_index, view_position = divmod(int(index), num_views)
+        object_index = self.object_indices[object_index]
         view = int(self.views[view_position])
         cached = self._get_object(object_index)
         image = cached["images"].get(view)
@@ -169,7 +171,7 @@ class SyntheticDataset(Dataset):
         shape = self.shapes[index % len(self.shapes)]
         mesh = _make_mesh(shape, rng)
         total = max(self.gt_points + self.geo_points, 100_000)
-        samples, face_indices = trimesh.sample.sample_surface(mesh, total)
+        samples, face_indices = trimesh.sample.sample_surface(mesh, total, seed=rng)
         normals = mesh.face_normals[face_indices]
 
         selection = rng.permutation(total)
