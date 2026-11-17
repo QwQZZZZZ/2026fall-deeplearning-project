@@ -112,6 +112,18 @@ python scripts/prepare_shapenet.py \
 
 > 若想先跑一个子集：`--categories 02691156,03001627 --max-models 200`
 
+正式训练或评测前，先校验 manifest、数据划分、图片、点云和法向：
+
+```bash
+python scripts/validate_manifest.py \
+    --root /data/ShapeNet \
+    --manifest-dir /data/ShapeNet/geohof_meta/manifest \
+    --views 24 --min-points 100000 --paper-counts \
+    --output outputs/data_audit.json
+```
+
+子集检查省略 `--paper-counts`。检查范围与限制见 [数据与评测说明](docs/B_EVALUATION.md)。
+
 ### 3.2 说明
 
 - **图像分辨率**：磁盘上是 137×137，OccNet 在载入时 resize 到 **224×224**（ImageNet
@@ -209,6 +221,9 @@ python -m geohof.train --config configs/paper.yaml --resume runs/geohof/last.pt
 
 ## 6. 评估（复现 Table 1 / Table 2）
 
+完整的分片评估命令、指标口径、论文中的定义歧义及交接要求见
+[B：数据与评测交付说明](docs/B_EVALUATION.md)。正式评测前应先通过上面的数据校验（aka 1--1.1--# 第二步：执行全量数据审计）。
+
 ```bash
 DATA_ROOT=/data/ShapeNet META=/data/ShapeNet/geohof_meta/manifest \
 CHECKPOINT=runs/geohof/last.pt ./scripts/eval.sh
@@ -227,6 +242,9 @@ CHECKPOINT=runs/geohof/last.pt NUM_SHARDS=8 ./scripts/eval_shards.sh
 - `category_mean`：**13 个类别均值的算术平均**（论文表格的 "mean" 行就是这种 unweighted mean）
 - `chamfer`：Chamfer-L1，单位为 1/10 bbox（×10），对应论文 Table 1
 - `normal_geo` / `normal_euclid`：Table 2 的 Ours (Geo) / Ours (Euc)
+
+**CSV 中 `mean` 对应 `category_mean`（类别平均），`object_mean` 对应 `overall`（物体平均）。**
+报告表格的 mean 行应使用类别平均；子集结果只涵盖实际评测的类别，不能标成完整 13 类结果。
 
 评测耗时（100k 点，实测）：约 **10–20 s/物体**（KD-tree 主导；`eval.normals.space=both` 时
 两个方向都算）。8,751 个测试物体单进程约 1–2 天，**建议用 `eval_shards.sh` 分片**；
@@ -398,6 +416,7 @@ python -m geohof.apps.geodesic_error \
 │   └── apps/                 # charts / mesh / geodesic_error
 ├── scripts/
 │   ├── prepare_shapenet.py   # 生成 manifest（不复制数据）
+│   ├── validate_manifest.py  # 检查数据划分、图片、点云和法向
 │   ├── make_synthetic.py     # 生成合成数据集
 │   ├── check_env.py          # 环境自检
 │   ├── merge_metrics.py      # 合并分片评估结果
@@ -405,6 +424,7 @@ python -m geohof.apps.geodesic_error \
 ├── tests/                    # pytest（26 个）
 ├── docs/
 │   ├── REPRODUCTION.md       # 复现协议、指标定义、超参数出处、成本、结果模板
+│   ├── B_EVALUATION.md       # 数据校验、指标口径、分片评测与交接命令
 │   └── assets/fig5_architecture.png
 └── reference/Geodesic-HOF.pdf
 ```
