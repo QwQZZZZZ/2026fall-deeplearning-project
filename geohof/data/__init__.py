@@ -68,10 +68,11 @@ def build_dataset(
     gt_points = int(config.data.gt_points) if split == "train" else int(config.eval.num_gt_points)
     if num_shards < 1:
         raise ValueError("num_shards must be >= 1")
-    shard = int(shard) % int(num_shards)
+    if not 0 <= shard < num_shards:
+        raise ValueError("shard must satisfy 0 <= shard < num_shards")
 
     if name in ("synthetic", "primitives"):
-        return SyntheticDataset(
+        dataset = SyntheticDataset(
             config,
             split=split,
             views=selected_views,
@@ -80,6 +81,12 @@ def build_dataset(
             gt_points=gt_points,
             num_objects=num_objects,
         )
+        if num_shards > 1:
+            dataset.object_indices = dataset.object_indices[shard::num_shards]
+            dataset.num_objects = len(dataset.object_indices)
+            if dataset.num_objects == 0:
+                raise ValueError("empty synthetic shard; use fewer shards")
+        return dataset
 
     if name != "manifest":
         raise ValueError(f"unknown data.name {config.data.name!r}; expected 'manifest' or 'synthetic'")

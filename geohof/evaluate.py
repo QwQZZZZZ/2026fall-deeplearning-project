@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 from typing import Optional, Sequence
@@ -18,6 +19,7 @@ import torch
 
 from .config import Config, load_config, set_by_path
 from .data import build_dataloader
+from .data.manifest import load_manifest
 from .engine import Evaluator
 from .models import build_model
 from .utils.logging import setup_logger
@@ -45,6 +47,10 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
+    if args.split == "train":
+        raise ValueError("use val or test for single-view reporting; train split uses training sampling")
+    if args.max_objects is not None and args.max_objects < 1:
+        raise ValueError("max-objects must be positive")
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
     stored = checkpoint.get("config")
     if stored is None:
@@ -69,11 +75,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     model = build_model(config).to(device)
     state = checkpoint["model"]
-    missing, unexpected = model.load_state_dict(state, strict=False)
-    if unexpected:
-        raise RuntimeError(f"unexpected keys in checkpoint: {unexpected}")
-    if missing:
-        logger.warning("missing keys initialised randomly: %s", missing[:10])
+    model.load_state_dict(state, strict=True)
     model.eval()
 
     loader = build_dataloader(
@@ -85,6 +87,38 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         shard=args.shard,
         num_shards=args.num_shards,
     )
+    dataset = loader.dataset
+    # Fingerprint the complete source list, not only this shard's records.
+    data_config = config.to_dict()["data"]
+    source = data_config
+    if str(config.data.name).lower() == "manifest":
+        manifest_path = Path(config.data.manifest_dir).expanduser() / config.data.splits[args.split]
+        if not manifest_path.is_file() and not Path(config.data.manifest_dir).is_absolute():
+            manifest_path = Path(config.data.root).expanduser() / manifest_path
+        source = load_manifest(manifest_path)
+    source_digest = hashlib.sha256(json.dumps(source, sort_keys=True).encode()).hexdigest()
+    checkpoint_digest = hashlib.sha256()
+    with open(args.checkpoint, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            checkpoint_digest.update(block)
+    code_digest = hashlib.sha256()
+    package_root = Path(__file__).resolve().parent
+    for source_file in sorted(package_root.rglob("*.py")):
+        code_digest.update(str(source_file.relative_to(package_root)).encode())
+        code_digest.update(source_file.read_bytes())
+    eval_config = config.to_dict()["eval"]
+    protocol = {
+        "version": 1, "split": args.split, "seed": int(config.run.seed),
+        "code_sha256": code_digest.hexdigest(),
+        "checkpoint_sha256": checkpoint_digest.hexdigest(),
+        "dataset_sha256": source_digest, "data": data_config,
+        "eval": {k: v for k, v in eval_config.items() if k != "batch_size"},
+        "model": config.to_dict()["model"],
+        "sampling": "per-object-view-seed-v1", "normal_symmetric": True,
+    }
+    # Worker count affects throughput only.
+    protocol["data"] = {k: v for k, v in data_config.items()
+                        if k not in ("num_workers", "persistent_workers", "prefetch_factor", "pin_memory")}
     evaluator = Evaluator(config, model, device, logger)
     metrics = evaluator.run(
         loader,
@@ -95,6 +129,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     metrics.update(
         {
+            "protocol": protocol,
+            "expected_num_objects": len(dataset),
             "split": args.split,
             "checkpoint": str(args.checkpoint),
             "num_points": int(config.eval.num_points),
@@ -132,7 +168,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         with open(csv_path, "w", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle)
             writer.writerow(["category", *sorted(overall.keys())])
-            writer.writerow(["mean", *[f"{overall[key]:.6f}" for key in sorted(overall)]])
+            writer.writerow(["object_mean", *[f"{overall[key]:.6f}" for key in sorted(overall)]])
+            writer.writerow(["mean", *[f"{metrics['category_mean'][key]:.6f}" for key in sorted(overall)]])
             for category, values in sorted(metrics.get("per_category", {}).items()):
                 writer.writerow(
                     [category, *[f"{values.get(key, float('nan')):.6f}" for key in sorted(overall)]]

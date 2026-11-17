@@ -52,6 +52,12 @@ def estimate_normals(
 
     points_np = _to_numpy(points)
     search = points_np if space == "euclid" else _to_numpy(embeddings)
+    if points_np.ndim != 2 or points_np.shape[1] != 3 or len(points_np) < 4:
+        raise ValueError("normal estimation needs at least 4 points of shape (N, 3)")
+    if knn < 3 or chunk_size < 1:
+        raise ValueError("knn must be >= 3 and chunk_size must be positive")
+    if search.ndim != 2 or len(search) != len(points_np) or not np.isfinite(search).all() or not np.isfinite(points_np).all():
+        raise ValueError("points/embeddings must be finite with matching rows")
     num_points = points_np.shape[0]
     k = int(min(knn + 1, num_points))
 
@@ -102,6 +108,11 @@ def normal_consistency(
 
     pred_normals = torch.as_tensor(_to_numpy(pred_normals), dtype=torch.float32)
     gt_normals = torch.as_tensor(_to_numpy(gt_normals), dtype=torch.float32)
+    for name, coords, normals in (("pred", pred_np, pred_normals), ("gt", gt_np, gt_normals)):
+        if coords.ndim != 2 or coords.shape[1] != 3 or len(coords) == 0 or not np.isfinite(coords).all():
+            raise ValueError(f"{name}: expected non-empty finite points (N, 3)")
+        if tuple(normals.shape) != coords.shape or not torch.isfinite(normals).all() or (normals.norm(dim=-1) < 1e-8).any():
+            raise ValueError(f"{name}: normals must match points and be finite/nonzero")
     pred_normals = torch.nn.functional.normalize(pred_normals, dim=-1)
     gt_normals = torch.nn.functional.normalize(gt_normals, dim=-1)
 

@@ -110,13 +110,23 @@ def build_record(source: Path, category: str, model: str, views: int, lenient: b
     pointcloud = model_dir / POINTCLOUD
     if not view_dir.is_dir() or not pointcloud.is_file():
         return None
-    images = sorted(
-        (path for path in view_dir.iterdir() if path.suffix.lower() in (".jpg", ".jpeg", ".png")),
-        key=lambda path: path.stem,
-    )
-    if len(images) < views and not lenient:
+    by_view = {}
+    for path in view_dir.iterdir():
+        if path.suffix.lower() not in (".jpg", ".jpeg", ".png") or not path.stem.isdigit():
+            continue
+        index = int(path.stem)
+        if index in by_view:
+            raise ValueError(f"duplicate view {index}: {view_dir}")
+        by_view[index] = path
+    missing = [index for index in range(views) if index not in by_view]
+    if missing and not lenient:
         return None
-    images = images[:views]
+    count = next((i for i in range(views) if i not in by_view), views)
+    if lenient and any(i > count and i < views for i in by_view):
+        raise ValueError(f"non-contiguous views in {view_dir}; refusing to relabel views")
+    images = [by_view[index] for index in range(count)]
+    if not images:
+        return None
     return {
         "id": f"{category}/{model}",
         "category": category,
@@ -136,8 +146,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         raise FileNotFoundError(f"source not found: {source}")
     requested = {item.strip() for item in args.categories.split(",")} if args.categories else None
 
+    if args.views < 1 or (args.max_models is not None and args.max_models < 1):
+        raise ValueError("views and max-models must be positive")
     categories = discover_categories(source, requested)
-    if not categories:
+    if not categories and not args.splits_json:
         raise RuntimeError(
             f"no category folders with {list(SPLIT_FILES.values())} found under {source}"
         )
@@ -150,7 +162,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if split not in split_membership:
                 continue
             for identifier in identifiers:
-                category, _, model = identifier.partition("/")
+                category, sep, model = identifier.partition("/")
+                if not sep or not category or not model or "/" in model or model in (".", "..") or category in (".", ".."):
+                    raise ValueError(f"invalid split identifier: {identifier!r}")
+                if requested and category not in requested:
+                    continue
                 split_membership[split].setdefault(category, []).append(model)
     else:
         for category in categories:
@@ -162,6 +178,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 else:
                     print(f"warning: {path} missing", file=sys.stderr)
 
+    # Reject duplicate identities and split leakage before writing any files.
+    seen = {}
+    for split, members in split_membership.items():
+        for category, models in members.items():
+            for model in models:
+                identifier = f"{category}/{model}"
+                if identifier in seen:
+                    raise ValueError(f"duplicate/split leakage: {identifier} in {seen[identifier]} and {split}")
+                seen[identifier] = split
+    categories = sorted({c for members in split_membership.values() for c in members})
     # ------------------------------------------------------------ records
     counts = {}
     for split in ("train", "val", "test"):
@@ -183,9 +209,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         counts[split] = len(records)
 
         manifest_dir = out / "manifest"
-        manifest_dir.mkdir(parents=True, exist_ok=True)
         path = manifest_dir / f"{split}.json"
         if not args.dry_run:
+            manifest_dir.mkdir(parents=True, exist_ok=True)
             with open(path, "w", encoding="utf-8") as handle:
                 json.dump(records, handle)
         print(f"{split}: {len(records)} objects -> {path}")

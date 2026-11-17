@@ -8,6 +8,7 @@ Results are aggregated overall and per category.
 from __future__ import annotations
 
 import time
+import math
 from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, Optional
 
@@ -17,6 +18,7 @@ from ..config import Config
 from ..metrics.chamfer import ChamferMetric
 from ..metrics.normals import estimate_normals, normal_consistency
 from ..utils.logging import setup_logger
+from ..utils.misc import stable_seed_from_string
 from .common import GeoCache, move_batch
 
 __all__ = ["Evaluator", "MetricAccumulator"]
@@ -32,9 +34,11 @@ class MetricAccumulator:
         self.category_counts: Counter = Counter()
 
     def update(self, values: Dict[str, float], category: Optional[str] = None) -> None:
+        if not values or any(value is None or not math.isfinite(float(value)) for value in values.values()):
+            raise ValueError("evaluation produced missing or non-finite metrics")
+        if self.count and set(values) != set(self.sums):
+            raise ValueError("metric keys changed during evaluation")
         for key, value in values.items():
-            if value is None:
-                continue
             self.sums[key] += float(value)
             if category is not None:
                 self.category_sums[category][key] += float(value)
@@ -101,20 +105,34 @@ class Evaluator:
         accumulator = MetricAccumulator()
         started = time.time()
         processed = 0
+        evaluated_items = []
+        seen = set()
+        if num_points < 1 or (max_objects is not None and int(max_objects) < 1):
+            raise ValueError("num_points and max_objects must be positive")
 
         for batch in loader:
             batch = move_batch(batch, self.device)
             images = batch["image"]
             categories = batch.get("categories")
 
-            embeddings = self.model.predict(
-                images,
-                num_points=num_points,
-                chunk_size=int(self.config.eval.chunk),
-            )
-            for index in range(embeddings.shape[0]):
+            for index in range(images.shape[0]):
+                identifier = str(batch["ids"][index])
+                view = int(batch["views"][index])
+                identity = (identifier, view)
+                if identity in seen:
+                    raise ValueError(f"duplicate evaluation item: {identity}")
+                seen.add(identity)
+                # Seed each object/view independently of batching, workers and shards.
+                generator = torch.Generator(device=self.device)
+                generator.manual_seed(stable_seed_from_string(
+                    f"{self.config.run.seed}:{identifier}:{view}"
+                ))
+                z = self.model.predict(
+                    images[index:index + 1], num_points=num_points,
+                    chunk_size=int(self.config.eval.chunk), generator=generator,
+                )[0]
                 category = categories[index] if categories else None
-                z = embeddings[index]  # (n, 3+K)
+                evaluated_items.append({"id": identifier, "view": view, "category": category})
                 predicted_points = z[:, :3]
                 gt_points = batch["points"][index]
                 values = {
@@ -122,7 +140,9 @@ class Evaluator:
                     for key, metric in self.chamfer_metrics.items()
                 }
 
-                if compute_normals and batch.get("normals") is not None and batch["normals"].numel():
+                if compute_normals and (batch.get("normals") is None or not batch["normals"].numel()):
+                    raise ValueError(f"{identifier}: normal evaluation requires GT normals")
+                if compute_normals:
                     gt_normals = batch["normals"][index]
                     for space in self.normal_spaces:
                         normals = estimate_normals(
@@ -150,5 +170,6 @@ class Evaluator:
                 break
 
         summary = accumulator.summary()
+        summary["evaluated_items"] = evaluated_items
         summary["seconds"] = time.time() - started
         return summary

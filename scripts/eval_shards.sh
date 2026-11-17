@@ -19,8 +19,20 @@ NUM_SHARDS="${NUM_SHARDS:-4}"
 OUT_DIR="${OUT_DIR:-$(dirname "${CHECKPOINT}")/eval_${SPLIT}}"
 NUM_POINTS="${NUM_POINTS:-}"
 
-NGPU="$(nvidia-smi -L 2>/dev/null | wc -l || echo 1)"
-if [[ "${NGPU}" -lt 1 ]]; then NGPU=1; fi
+PYTHON="${PYTHON:-python}"
+DEVICE="${DEVICE:-auto}"
+if ! [[ "${NUM_SHARDS}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "NUM_SHARDS must be a positive integer" >&2
+  exit 1
+fi
+NGPU="$("${PYTHON}" -c 'import torch; print(max(1, torch.cuda.device_count()))')"
+# Respect device masks supplied by the server scheduler.
+if [[ -n "${CUDA_VISIBLE_DEVICES:-}" ]]; then
+  IFS=',' read -ra GPU_IDS <<< "${CUDA_VISIBLE_DEVICES}"
+else
+  GPU_IDS=()
+  for ((i=0; i<NGPU; i++)); do GPU_IDS+=("${i}"); done
+fi
 mkdir -p "${OUT_DIR}"
 
 echo "checkpoint : ${CHECKPOINT}"
@@ -33,10 +45,13 @@ if [[ -n "${NUM_POINTS}" ]]; then
 fi
 
 pids=()
+outputs=()
 for ((shard = 0; shard < NUM_SHARDS; shard++)); do
   gpu=$((shard % NGPU))
   echo "  launching shard ${shard} on GPU ${gpu}"
-  CUDA_VISIBLE_DEVICES="${gpu}" python -m geohof.evaluate \
+  outputs+=("${OUT_DIR}/shard_${shard}.json")
+  CUDA_VISIBLE_DEVICES="${GPU_IDS[${gpu}]}" "${PYTHON}" -m geohof.evaluate \
+    --device "${DEVICE}" \
     --checkpoint "${CHECKPOINT}" \
     --config "${CONFIG}" \
     --split "${SPLIT}" \
@@ -59,6 +74,6 @@ if [[ "${status}" -ne 0 ]]; then
   exit 1
 fi
 
-python scripts/merge_metrics.py \
-  --inputs "${OUT_DIR}"/shard_*.json \
+"${PYTHON}" scripts/merge_metrics.py \
+  --inputs "${outputs[@]}" \
   --output "${OUT_DIR}/merged.json"
