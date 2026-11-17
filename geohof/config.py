@@ -132,6 +132,9 @@ DEFAULTS: Dict[str, Any] = {
         "val_points": 10000,
         "max_steps": None,
         "checkpoint_every": 1,
+        # Also overwrite last.pt every N optimizer steps so that a crash loses
+        # minutes instead of a whole epoch (null/0 disables).  ~10 min on a V100.
+        "checkpoint_every_steps": 20000,
         "keep_last": 3,
     },
     "eval": {

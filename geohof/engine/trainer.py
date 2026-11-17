@@ -9,6 +9,7 @@ accumulation, checkpointing/resuming and TensorBoard logging.
 from __future__ import annotations
 
 import contextlib
+import itertools
 import math
 import time
 from pathlib import Path
@@ -102,6 +103,11 @@ class Trainer:
 
         self.epoch = 0
         self.global_step = 0
+        # Batches consumed in the current epoch, and whether that epoch is
+        # finished; together they let a checkpoint resume mid-epoch.
+        self.epoch_step = 0
+        self._epoch_complete = False
+        self._resume_batches = 0
         self.best_metric = math.inf
         self._history: list = []
 
@@ -187,18 +193,37 @@ class Trainer:
         if self._max_steps_reached():
             return {}
         self.model.train()
-        if hasattr(self.train_loader, "sampler") and hasattr(self.train_loader.sampler, "set_epoch"):
-            self.train_loader.sampler.set_epoch(epoch)
+        sampler = getattr(self.train_loader, "sampler", None)
+        if hasattr(sampler, "set_epoch"):
+            sampler.set_epoch(epoch)
+
+        # Resuming mid-epoch: skip the batches the checkpoint already covers.
+        skip = self._resume_batches
+        self._resume_batches = 0
+        batches: Iterable[Dict[str, Any]] = self.train_loader
+        sampler_skip = skip > 0 and hasattr(sampler, "set_start")
+        if sampler_skip:
+            batch_size = getattr(self.train_loader, "batch_size", None) or 1
+            sampler.set_start(skip * int(batch_size))
+        elif skip > 0:
+            batches = itertools.islice(self.train_loader, skip, None)
+        self.epoch_step = skip
+        self._epoch_complete = False
 
         accum = max(1, int(self.config.optim.grad_accum))
         log_every = max(1, int(self.config.train.log_every))
+        save_every = int(self.config.train.checkpoint_every_steps or 0)
         meters = {key: AverageMeter() for key in ("loss", "chamfer", "geodesic")}
         accumulated = 0
         self.optimizer.zero_grad(set_to_none=True)
         epoch_start = time.perf_counter()
         last_log = epoch_start
 
-        for batch in self.train_loader:
+        for batch in batches:
+            if sampler_skip:
+                # The offset has been read by now; later epochs start at 0.
+                sampler.set_start(0)
+                sampler_skip = False
             if self._max_steps_reached():
                 break
             loss, parts = self.compute_losses(batch)
@@ -208,6 +233,7 @@ class Trainer:
             else:
                 scaled.backward()
             accumulated += 1
+            self.epoch_step += 1
 
             if accumulated % accum == 0:
                 self._optimizer_step()
@@ -243,7 +269,11 @@ class Trainer:
                     self.tb.add_scalar("train/chamfer", parts["chamfer"], self.global_step)
                     self.tb.add_scalar("train/geodesic", parts["geodesic"], self.global_step)
                     self.tb.add_scalar("train/lr", float(self.config.optim.lr), self.global_step)
+                if self.is_main and save_every > 0 and self.global_step % save_every == 0:
+                    self.save_checkpoint("last.pt")
 
+        if sampler_skip:  # the loader was empty; do not leak the offset
+            sampler.set_start(0)
         return {key: meter.mean for key, meter in meters.items()}
 
     # ------------------------------------------------------------------
@@ -273,6 +303,7 @@ class Trainer:
             self.epoch = epoch
             self.logger.info("=== epoch %d/%d ===", epoch + 1, epochs)
             train_metrics = self.train_one_epoch(epoch)
+            self._epoch_complete = True
             if self.is_main:
                 self.logger.info(
                     "epoch %d train: %s",
@@ -320,6 +351,10 @@ class Trainer:
             "optimizer": self.optimizer.state_dict(),
             "scaler": self.scaler.state_dict() if self.scaler is not None else None,
             "epoch": self.epoch,
+            # False for checkpoints written inside an epoch; ``epoch_step`` is
+            # then the number of batches of ``epoch`` already trained on.
+            "epoch_complete": self._epoch_complete,
+            "epoch_step": 0 if self._epoch_complete else self.epoch_step,
             "global_step": self.global_step,
             "best_metric": self.best_metric,
             "config": self.config.to_dict(),
@@ -352,11 +387,19 @@ class Trainer:
                 self.scaler.load_state_dict(checkpoint["scaler"])
             except Exception:  # pragma: no cover
                 pass
-        self.epoch = int(checkpoint.get("epoch", -1)) + 1
+        # Checkpoints written before mid-epoch saving existed have no
+        # ``epoch_complete`` key and were always taken at an epoch boundary.
+        if checkpoint.get("epoch_complete", True):
+            self.epoch = int(checkpoint.get("epoch", -1)) + 1
+            self._resume_batches = 0
+        else:
+            self.epoch = int(checkpoint.get("epoch", 0))
+            self._resume_batches = int(checkpoint.get("epoch_step", 0))
         self.global_step = int(checkpoint.get("global_step", 0))
         self.best_metric = float(checkpoint.get("best_metric", math.inf))
         self.logger.info(
-            "resumed from %s (epoch %d, step %d)", path, self.epoch, self.global_step
+            "resumed from %s (epoch %d, batch %d of the epoch, step %d)",
+            path, self.epoch, self._resume_batches, self.global_step,
         )
 
     def _prune_checkpoints(self) -> None:

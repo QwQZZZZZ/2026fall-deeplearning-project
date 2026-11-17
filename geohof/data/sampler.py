@@ -40,9 +40,19 @@ class ObjectViewSampler(Sampler[int]):
         self.world_size = max(1, int(world_size))
         self.max_objects = max_objects
         self.epoch = 0
+        self.start_index = 0
 
     def set_epoch(self, epoch: int) -> None:
         self.epoch = int(epoch)
+
+    def set_start(self, start_index: int) -> None:
+        """Skip the first ``start_index`` indices of the next iterations.
+
+        Used to resume in the middle of an epoch: the order only depends on
+        ``seed + epoch``, so skipping reproduces the remainder of the epoch
+        without loading the samples that were already consumed.
+        """
+        self.start_index = max(0, int(start_index))
 
     def __len__(self) -> int:
         count = self.num_objects
@@ -61,7 +71,9 @@ class ObjectViewSampler(Sampler[int]):
             objects = objects[: int(self.max_objects)]
         if self.world_size > 1:
             objects = objects[self.rank :: self.world_size]
-        for object_index in objects:
+        skip_objects, skip_views = divmod(self.start_index, self.num_views)
+        for object_index in objects[skip_objects:]:
             base = int(object_index) * self.num_views
-            for view in range(self.num_views):
+            for view in range(skip_views, self.num_views):
                 yield base + view
+            skip_views = 0
