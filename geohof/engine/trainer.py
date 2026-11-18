@@ -22,7 +22,7 @@ from ..losses.chamfer import ChamferLoss
 from ..losses.geodesic import GeodesicLoss
 from ..utils.logging import TensorBoardLogger, setup_logger
 from ..utils.misc import AverageMeter, ensure_dir, human_time
-from .common import GeoCache, amp_settings, move_batch
+from .common import GeoCache, amp_settings, describe_amp, move_batch
 from .evaluator import Evaluator
 
 __all__ = ["Trainer", "build_optimizer"]
@@ -110,6 +110,11 @@ class Trainer:
         self._resume_batches = 0
         self.best_metric = math.inf
         self._history: list = []
+
+    @property
+    def amp_description(self) -> str:
+        """Human-readable AMP mode (logged at startup)."""
+        return describe_amp(self.amp_enabled, self.amp_dtype, self.scaler is not None)
 
     # ------------------------------------------------------------------
     @contextlib.contextmanager

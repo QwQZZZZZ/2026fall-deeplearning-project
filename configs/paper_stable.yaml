@@ -1,0 +1,78 @@
+# Stabilised paper configuration for long runs on a single GPU.
+#
+# Motivation (server run 2026-11-19): with batch size 1, BatchNorm normalises
+# each image by its own statistics during training but by running averages at
+# evaluation.  The hypernetwork maps the encoder feature to the weights of the
+# mapping network, so a small train/eval feature shift is raised to a high power
+# and a few unseen objects produced point clouds at |x| ~ 8-12 (object scale
+# ~0.5), destroying the validation mean.  This config removes the three most
+# likely amplifiers:
+#
+#   * optim.amp=off          -- paper is fp32; AMP gives no speed-up at batch 1
+#   * encoder.bn_track_stats=false -- BN uses batch statistics in train AND eval
+#   * optim.grad_clip=1.0    -- bounds occasional large updates
+#
+# It also switches the encoder to ImageNet weights, because the paper does not
+# specify the backbone and a from-scratch ResNet-18 underfits at lr=1e-5 (see
+# docs/REPRODUCTION.md section 12).  If torchvision/weights are unavailable on
+# the server, set model.encoder.pretrained=false -- everything else still applies.
+#
+#   python -m geohof.train --config configs/paper_stable.yaml \
+#       data.root=/data/ShapeNet data.manifest_dir=/data/ShapeNet/geohof_meta/manifest
+
+run:
+  name: geohof_stable
+  out_dir: runs
+  seed: 0
+
+data:
+  name: manifest
+  root: data/ShapeNet
+  manifest_dir: manifest
+  num_views: 24
+  gt_points: 10000
+  geo_points: 2000
+  geo_knn: 10
+  geo_cache_size: 8
+  num_workers: 8
+
+model:
+  domain: sphere_volume
+  lifting_dim: 9
+  encoder:
+    arch: resnet18
+    pretrained: true          # set false if torchvision / ImageNet weights are unavailable
+    out_dim: 512
+    bn_track_stats: false     # remove batch-1 train/eval BN mismatch
+  hof:
+    hidden: [128, 128, 128, 128]
+  mapping:
+    hidden: [128, 128, 128]
+    precision: fp32
+
+loss:
+  chamfer: {weight: 1.0, mode: l2}
+  geodesic: {weight: 0.1, knn: 3, sigma: 1.0}
+
+optim:
+  name: adam
+  lr: 1.0e-5
+  weight_decay: 0.0
+  amp: off
+  grad_clip: 1.0
+  grad_accum: 1
+
+train:
+  epochs: 5
+  num_points: 1000
+  batch_size: 1
+  log_every: 50
+  val_every: 1
+  val_objects: 256
+  val_points: 10000
+
+eval:
+  num_points: 100000
+  num_gt_points: 100000
+  chamfer: {mode: l1, scale: 10.0}
+  normals: {knn: 30, space: both}

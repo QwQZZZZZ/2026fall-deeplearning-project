@@ -27,12 +27,17 @@ class GeodesicHOF(nn.Module):
         hof: HOFNetwork,
         mapping: MappingNetwork,
         domain: str = "sphere_volume",
+        mapping_precision: str = "fp32",
     ):
         super().__init__()
         self.encoder = encoder
         self.hof = hof
         self.mapping = mapping
         self.domain = domain
+        precision = str(mapping_precision).lower()
+        if precision not in ("fp32", "amp"):
+            raise ValueError("model.mapping.precision must be 'fp32' or 'amp'")
+        self.mapping_precision = precision
 
     # ------------------------------------------------------------------
     @property
@@ -46,6 +51,24 @@ class GeodesicHOF(nn.Module):
     def encode(self, images: torch.Tensor) -> torch.Tensor:
         """Image -> flat mapping-network parameters ``theta``."""
         return self.hof(self.encoder(images))
+
+    def _map(self, points: torch.Tensor, theta: torch.Tensor) -> torch.Tensor:
+        """Apply the mapping network, optionally outside the autocast region.
+
+        The final layer produces the 3D coordinates that are compared against
+        the ground truth, so ``mapping.precision="fp32"`` keeps them in full
+        precision even when the encoder runs under AMP.
+        """
+        if self.mapping_precision == "amp":
+            return self.mapping(points, theta)
+        points = points.float()
+        theta = theta.float()
+        try:
+            context = torch.autocast(device_type=points.device.type, enabled=False)
+        except (RuntimeError, ValueError):  # pragma: no cover - exotic devices
+            return self.mapping(points, theta)
+        with context:
+            return self.mapping(points, theta)
 
     def forward(
         self,
@@ -69,7 +92,7 @@ class GeodesicHOF(nn.Module):
                 device=images.device,
                 generator=generator,
             )
-        return self.mapping(points, self.encode(images))
+        return self._map(points, self.encode(images))
 
     @torch.no_grad()
     def predict(
@@ -91,7 +114,7 @@ class GeodesicHOF(nn.Module):
         embeddings = []
         for start in range(0, points.shape[1], int(chunk_size)):
             block = points[:, start:start + int(chunk_size)]
-            embeddings.append(self.mapping(block, theta))
+            embeddings.append(self._map(block, theta))
         return torch.cat(embeddings, dim=1)
 
     # ------------------------------------------------------------------
@@ -115,6 +138,7 @@ def build_model(config: Config) -> GeodesicHOF:
         out_dim=int(model_cfg.encoder.out_dim),
         pretrained=bool(model_cfg.encoder.pretrained),
         freeze=bool(model_cfg.encoder.freeze),
+        bn_track_stats=bool(model_cfg.encoder.get("bn_track_stats", True)),
     )
     mapping = MappingNetwork(
         in_dim=3,
@@ -130,4 +154,10 @@ def build_model(config: Config) -> GeodesicHOF:
         activation=model_cfg.hof.activation,
         dropout=float(model_cfg.hof.dropout),
     )
-    return GeodesicHOF(encoder=encoder, hof=hof, mapping=mapping, domain=model_cfg.domain)
+    return GeodesicHOF(
+        encoder=encoder,
+        hof=hof,
+        mapping=mapping,
+        domain=model_cfg.domain,
+        mapping_precision=model_cfg.mapping.get("precision", "fp32"),
+    )

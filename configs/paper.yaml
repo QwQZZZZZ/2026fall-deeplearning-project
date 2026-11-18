@@ -46,6 +46,7 @@ model:
     hidden: [128, 128, 128]     # [assumed] widths not stated; 4 parameter blocks
     activation: relu
     weight_scaling: fan_in
+    precision: fp32             # mapping output stays fp32 even under AMP
 
 loss:
   chamfer:

@@ -41,6 +41,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="index of this evaluation shard (0..num-shards-1)")
     parser.add_argument("--num-shards", type=int, default=1,
                         help="split the object list across this many processes")
+    parser.add_argument("--bn-batch-stats", action="store_true",
+                        help="use batch statistics in BatchNorm at inference (batch-size-1 fix)")
     parser.add_argument("overrides", nargs="*")
     return parser.parse_args(argv)
 
@@ -76,6 +78,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     model = build_model(config).to(device)
     state = checkpoint["model"]
     model.load_state_dict(state, strict=True)
+    if args.bn_batch_stats:
+        from .utils.misc import use_batch_norm_stats
+
+        layers = use_batch_norm_stats(model)
+        logger.info("BatchNorm: using batch statistics at inference (%d layers)", layers)
     model.eval()
 
     loader = build_dataloader(

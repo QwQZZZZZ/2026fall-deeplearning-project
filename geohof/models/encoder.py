@@ -8,6 +8,15 @@ OccNet-style choice for this data pipeline), trained from scratch by default.
 
 Set ``model.encoder.pretrained=true`` to initialise from ImageNet weights
 (requires torchvision).
+
+BatchNorm with batch size 1
+---------------------------
+The paper trains with batch size 1, so BatchNorm normalises each image with its
+*own* spatial statistics during training but with running averages at inference.
+That train/eval mismatch is amplified by the hypernetwork (theta controls the
+mapping weights) and can make predictions explode on unseen images.  Setting
+``model.encoder.bn_track_stats=false`` makes BN use batch statistics in both
+modes, removing the mismatch; ``configs/paper_stable.yaml`` does this.
 """
 from __future__ import annotations
 
@@ -20,18 +29,24 @@ import torch.nn as nn
 class BasicBlock(nn.Module):
     expansion = 1
 
-    def __init__(self, in_channels: int, out_channels: int, stride: int = 1):
+    def __init__(
+        self,
+        in_channels: int,
+        out_channels: int,
+        stride: int = 1,
+        bn_track_stats: bool = True,
+    ):
         super().__init__()
         self.conv1 = nn.Conv2d(in_channels, out_channels, 3, stride, 1, bias=False)
-        self.bn1 = nn.BatchNorm2d(out_channels)
+        self.bn1 = nn.BatchNorm2d(out_channels, track_running_stats=bn_track_stats)
         self.relu = nn.ReLU(inplace=True)
         self.conv2 = nn.Conv2d(out_channels, out_channels, 3, 1, 1, bias=False)
-        self.bn2 = nn.BatchNorm2d(out_channels)
+        self.bn2 = nn.BatchNorm2d(out_channels, track_running_stats=bn_track_stats)
         self.downsample: Optional[nn.Module] = None
         if stride != 1 or in_channels != out_channels:
             self.downsample = nn.Sequential(
                 nn.Conv2d(in_channels, out_channels, 1, stride, bias=False),
-                nn.BatchNorm2d(out_channels),
+                nn.BatchNorm2d(out_channels, track_running_stats=bn_track_stats),
             )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:  # pragma: no cover - trivial
@@ -50,13 +65,15 @@ class ResNet18Encoder(nn.Module):
         out_dim: int = 512,
         pretrained: bool = False,
         freeze: bool = False,
+        bn_track_stats: bool = True,
     ):
         super().__init__()
         self.in_channels = int(in_channels)
         self.out_dim = int(out_dim)
+        self.bn_track_stats = bool(bn_track_stats)
         self.stem = nn.Sequential(
             nn.Conv2d(in_channels, 64, 7, 2, 3, bias=False),
-            nn.BatchNorm2d(64),
+            nn.BatchNorm2d(64, track_running_stats=self.bn_track_stats),
             nn.ReLU(inplace=True),
             nn.MaxPool2d(3, 2, 1),
         )
@@ -75,10 +92,10 @@ class ResNet18Encoder(nn.Module):
                 parameter.requires_grad = False
             self.eval()
 
-    @staticmethod
-    def _make_layer(in_channels: int, out_channels: int, blocks: int, stride: int) -> nn.Sequential:
-        layers = [BasicBlock(in_channels, out_channels, stride)]
-        layers += [BasicBlock(out_channels, out_channels) for _ in range(blocks - 1)]
+    def _make_layer(self, in_channels: int, out_channels: int, blocks: int, stride: int) -> nn.Sequential:
+        layers = [BasicBlock(in_channels, out_channels, stride, self.bn_track_stats)]
+        layers += [BasicBlock(out_channels, out_channels, 1, self.bn_track_stats)
+                   for _ in range(blocks - 1)]
         return nn.Sequential(*layers)
 
     def _init_weights(self) -> None:
@@ -102,6 +119,10 @@ class ResNet18Encoder(nn.Module):
             ) from exc
         state = {key: value for key, value in reference.state_dict().items()
                  if not key.startswith("fc.")}
+        if not self.bn_track_stats:
+            # BN has no running buffers when track_running_stats=False.
+            state = {key: value for key, value in state.items()
+                     if ".running_" not in key and ".num_batches_tracked" not in key}
         missing, unexpected = self.load_state_dict(state, strict=False)
         if unexpected:
             raise RuntimeError(f"unexpected keys loading ImageNet encoder: {unexpected}")
@@ -124,7 +145,7 @@ class SmallCNNEncoder(nn.Module):
     ~100x cheaper, which makes end-to-end tests runnable without a GPU.
     """
 
-    def __init__(self, in_channels: int = 3, out_dim: int = 512):
+    def __init__(self, in_channels: int = 3, out_dim: int = 512, bn_track_stats: bool = True):
         super().__init__()
         channels = (32, 64, 128, 256)
         blocks = []
@@ -132,10 +153,10 @@ class SmallCNNEncoder(nn.Module):
         for channel in channels:
             blocks.append(nn.Sequential(
                 nn.Conv2d(current, channel, 3, 2, 1, bias=False),
-                nn.BatchNorm2d(channel),
+                nn.BatchNorm2d(channel, track_running_stats=bn_track_stats),
                 nn.ReLU(inplace=True),
                 nn.Conv2d(channel, channel, 3, 1, 1, bias=False),
-                nn.BatchNorm2d(channel),
+                nn.BatchNorm2d(channel, track_running_stats=bn_track_stats),
                 nn.ReLU(inplace=True),
             ))
             current = channel
@@ -152,6 +173,9 @@ def build_encoder(arch: str = "resnet18", **kwargs) -> nn.Module:
     if arch in ("resnet18", "resnet-18"):
         return ResNet18Encoder(**kwargs)
     if arch in ("smallcnn", "small_cnn", "tiny"):
-        return SmallCNNEncoder(in_channels=kwargs.get("in_channels", 3),
-                               out_dim=kwargs.get("out_dim", 512))
+        return SmallCNNEncoder(
+            in_channels=kwargs.get("in_channels", 3),
+            out_dim=kwargs.get("out_dim", 512),
+            bn_track_stats=kwargs.get("bn_track_stats", True),
+        )
     raise ValueError(f"unknown encoder architecture {arch!r}")
