@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import torch
+import pytest
 
 from geohof.models import GeodesicHOF, MappingNetwork, build_model, sample_domain
 
@@ -51,6 +52,63 @@ def test_domains():
     assert volume.norm(dim=-1).max() <= 1.0 + 1e-5
     surface = sample_domain("sphere_surface", 64, batch_size=1)
     torch.testing.assert_close(surface.norm(dim=-1), torch.ones(1, 64), atol=1e-5, rtol=0)
+
+
+def test_mapping_precision_option(tiny_config):
+    config = tiny_config.to_dict()
+    config["model"]["mapping"]["precision"] = "fp32"
+    from geohof.config import Config
+
+    model = build_model(Config(config))
+    assert model.mapping_precision == "fp32"
+    embeddings = model(torch.randn(1, 3, 48, 48), num_points=16)
+    assert embeddings.shape == (1, 16, 3 + model.lifting_dim)
+
+    config["model"]["mapping"]["precision"] = "amp"
+    model = build_model(Config(config))
+    assert model.mapping_precision == "amp"
+
+    config["model"]["mapping"]["precision"] = "bogus"
+    with pytest.raises(ValueError):
+        build_model(Config(config))
+
+
+def test_bn_track_stats_option(tiny_config):
+    config = tiny_config.to_dict()
+    config["model"]["encoder"]["bn_track_stats"] = False
+    from geohof.config import Config
+
+    model = build_model(Config(config))
+    norm_layers = [m for m in model.modules() if isinstance(m, torch.nn.BatchNorm2d)]
+    assert norm_layers and all(not m.track_running_stats for m in norm_layers)
+
+    images = torch.randn(1, 3, 48, 48)
+    points = sample_domain("sphere_volume", 8, batch_size=1)
+    model.eval()
+    with torch.no_grad():
+        eval_output = model(images, points=points)
+    model.train()
+    with torch.no_grad():
+        train_output = model(images, points=points)
+    # With batch statistics in both modes there is no train/eval gap.
+    torch.testing.assert_close(eval_output, train_output, atol=0.0, rtol=0.0)
+
+
+def test_use_batch_norm_stats_makes_modes_consistent(tiny_config):
+    from geohof.utils.misc import use_batch_norm_stats
+
+    model = build_model(tiny_config)
+    layers = use_batch_norm_stats(model)
+    assert layers > 0
+    images = torch.randn(1, 3, 48, 48)
+    points = sample_domain("sphere_volume", 8, batch_size=1)
+    model.eval()
+    with torch.no_grad():
+        eval_output = model(images, points=points)
+    model.train()
+    with torch.no_grad():
+        train_output = model(images, points=points)
+    torch.testing.assert_close(eval_output, train_output, atol=0.0, rtol=0.0)
 
 
 def test_parameter_summary_counts(tiny_config):

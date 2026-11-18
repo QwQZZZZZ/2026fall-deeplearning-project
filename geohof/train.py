@@ -110,8 +110,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     val_loader = None
     if rank == 0:
         val_workers = max(0, min(num_workers, 4))
+        # shuffle=True is important: manifests are ordered by category, so an
+        # unshuffled prefix would validate on a single category only.  The
+        # sampler epoch is never advanced for validation, so every epoch uses
+        # the same random subset and the numbers stay comparable.
         val_loader = build_dataloader(
-            config, "val", rank=0, world_size=1, num_workers=val_workers
+            config, "val", rank=0, world_size=1, num_workers=val_workers, shuffle=True
         )
     if rank == 0:
         logger.info(
@@ -155,6 +159,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     if args.resume:
         trainer.load_checkpoint(args.resume)
+    if rank == 0:
+        logger.info(
+            "precision: amp=%s | mapping=%s | batch/rank=%d | world_size=%d | effective batch=%d",
+            trainer.amp_description,
+            config.model.mapping.get("precision", "fp32"),
+            int(config.train.batch_size),
+            world_size,
+            int(config.train.batch_size) * world_size,
+        )
+        if world_size > 1:
+            logger.warning(
+                "DDP with world_size=%d shards objects across ranks: each epoch has "
+                "%dx fewer optimizer steps than the paper (single GPU). Use one GPU "
+                "for a faithful comparison, or scale lr/epochs accordingly.",
+                world_size,
+                world_size,
+            )
 
     def _signal_handler(signum, frame):  # pragma: no cover - interactive
         logger.warning("received signal %s; saving checkpoint and exiting", signum)

@@ -140,7 +140,7 @@ python -m geohof.train --config configs/paper.yaml --run-dir runs/synth \
     data.name=synthetic data.root=data/synth train.epochs=1 train.max_steps=200
 ```
 
-单元测试（26 个，覆盖测地线图/Dijkstra、soft geodesic 公式与暴力解一致性、
+单元测试（29 个，覆盖测地线图/Dijkstra、soft geodesic 公式与暴力解一致性、
 Chamfer 解析解、法向估计、配置、数据、端到端训练/评估）：
 
 ```bash
@@ -163,6 +163,17 @@ python -m geohof.train --config configs/paper.yaml --run-dir runs/geohof \
     data.root=/data/ShapeNet \
     data.manifest_dir=/data/ShapeNet/geohof_meta/manifest
 ```
+
+**长跑建议用稳定配置**（fp32、BN 用 batch 统计、梯度裁剪、ImageNet 编码器；
+原因见 §11 与 `docs/REPRODUCTION.md` §12）：
+
+```bash
+DATA_ROOT=/data/ShapeNet META=/data/ShapeNet/geohof_meta/manifest \
+RUN_DIR=runs/geohof_stable \
+bash scripts/train.sh --config configs/paper_stable.yaml
+```
+若服务器无法下载 ImageNet 权重，把 `configs/paper_stable.yaml` 里
+`model.encoder.pretrained` 改成 `false`，其余三项修正仍然有效。
 
 后台运行（服务器）：
 
@@ -355,7 +366,9 @@ python -m geohof.apps.geodesic_error \
 | GT 点数（训练） | 未说明（HOF 用 10,000） | **10,000** | 从 100k 点云中固定种子抽样 |
 | 测地线图密度 | "dense sampling 或三角网格"，未给数值 | 2000 点、kNN k=10 | 全源 Dijkstra ≈ 0.5 s/物体，可调 |
 | 输入分辨率 | 数据为 137×137（OccNet resize 到 224） | 224 | 与 OccNet 一致 |
-| 验证集 | 论文固定训练 5 epoch，不早停 | 每 epoch 验证子集，保存 last/best | **复现请用 `last.pt`** |
+| 验证集 | 论文固定训练 5 epoch，不早停 | 每 epoch 验证**打乱后的固定子集**（128 物体、10k 点），保存 last/best | 早期版本按 manifest 顺序取前 128 个，会退化成只验证第一个类别；已修复 |
+| BatchNorm | 未说明 | 默认 `bn_track_stats=true`（论文式）；`configs/paper_stable.yaml` 用 `false` | batch=1 时训练用单图统计、推理用滑动平均，超网络会放大这一差异 |
+| AMP 混合精度 | 论文未使用（1080Ti 上 fp32） | `optim.amp: auto`：编码器用 bf16/fp16，**映射网络保持 fp32** | 实测三种精度收敛一致（见 §11）；追求完全对齐可设 `amp=off` |
 | 数据增强 | 未提及 | 无 | OccNet 官方也发现增强会掉点 |
 | 多卡 | 单卡 | 可选 DDP | 多卡改变等效 batch |
 
@@ -402,7 +415,7 @@ python -m geohof.apps.geodesic_error \
 │   ├── check_env.py          # 环境自检
 │   ├── merge_metrics.py      # 合并分片评估结果
 │   ├── train.sh / train_ddp.sh / eval.sh / eval_shards.sh
-├── tests/                    # pytest（26 个）
+├── tests/                    # pytest（29 个）
 ├── docs/
 │   ├── REPRODUCTION.md       # 复现协议、指标定义、超参数出处、成本、结果模板
 │   └── assets/fig5_architecture.png
@@ -429,7 +442,88 @@ Windows 多进程需 `if __name__ == "__main__"` 保护（入口已处理），�
 batch size 1 时峰值 < 1 GB，不会 OOM。真正吃内存的是 `data.geo_points`（G×G 矩阵）：
 G=2000 时 16 MB/物体；`data.geo_cache_size` 控制每 worker 缓存数量。
 
-**Q: 训练太慢 / 要赶 deadline？**
+**Q: 验证 Chamfer 突然从 0.5 涨到 12+，点云坐标跑到 8–12？**
+这是服务器实测（2026-11-19）遇到的真实问题，不是验证子集噪声：训练 loss 还在降，但验证时
+一部分**未见过的物体**被映射到 20 倍物体尺度之外。原因链条是
+`batch=1 的 BatchNorm 训练/推理统计不一致` → 编码器特征偏移 → HOF 输出的 θ 偏移 →
+映射网络把 θ 放大到高次幂 → 点云爆炸。复现实验配置 `configs/paper_stable.yaml` 已针对
+这一点做了三处修正：
+- `model.encoder.bn_track_stats=false`：BN 在训练和推理都用 batch 统计，消除 train/eval 差异；
+- `optim.amp=off`：论文为 fp32；batch=1 时 AMP 无速度收益；
+- `optim.grad_clip=1.0`：限制偶发的大更新。
+另外编码器默认 `pretrained=true`（论文未说明 backbone；从头训练的 ResNet-18 在 lr=1e-5 下
+明显欠拟合，第 1 个 epoch 验证 0.544，而论文 airplane 是 0.099）。
+
+排查工具（几分钟）：
+```bash
+python scripts/diagnose_run.py --checkpoint runs/geohof/last.pt --split val \
+    --num-objects 16 --recalibrate-bn 64 \
+    data.root=/data/ShapeNet data.manifest_dir=/data/ShapeNet/geohof_meta/manifest
+```
+它会对每个物体比较 `eval` 与 `train` 模式的 Chamfer 和 `max|x|`：
+- eval 远差于 train、且 max|x| 只在 eval 爆炸 → BN 统计问题（`--recalibrate-bn` 可当场验证）；
+- 两种模式都爆炸 → 映射网络在未见物体上外推，问题在编码器泛化/训练稳定性，需要换
+  `configs/paper_stable.yaml` 重训。
+如果确认是 BN 统计问题，**现有 checkpoint 可以不重训直接抢救**：`diagnose_run.py` 加
+`--use-batch-stats`，或评测时加 `--bn-batch-stats`（让 BN 在推理时用 batch 统计）；正式表格
+仍建议用 `bn_track_stats=false` 重训的模型。
+`scripts/overfit_test.py` 可先确认训练链路本身正常（300 步 Chamfer 应降一个数量级）。
+
+**Q: 旧 run 的验证曲线还能用吗？**
+如果是在“验证集打乱”修复前启动的，曲线只代表第一个类别的前 128 个物体，不能用来判断模型；
+但 `last.pt` 权重没坏，可以用 `scripts/diagnose_run.py` 或完整 test split 重新评估。论文复现
+请用 5 个 epoch 结束后的 `last.pt`（或按验证集选的 `best.pt`，需注明）。
+
+**Q: 能否在本地验证服务器上的 run？**
+可以，分两层：
+
+1. **纯本地（不需要服务器数据）**：`pytest`、`scripts/overfit_test.py`、合成数据 A/B 已经能
+   验证“训练/损失/AMP/BN 修复”本身是否正常。但合成数据**复现不了**服务器上的 20× 爆炸：
+   本机用 40 个基元训练 1,200 步后，eval 模式 Chamfer 0.841、train 模式 0.713（差 ~18%），
+   坐标始终有界（max|x|≈0.55）。说明代码链路是好的，问题是真实数据 + 该 checkpoint 特有的。
+2. **带服务器 checkpoint（推荐，约 300 MB）**：在服务器打包一个小子集，拷回本地跑诊断：
+
+```bash
+# 服务器：16 个 val + 64 个 train 物体（图像 + pointcloud.npz）
+python scripts/make_subset.py \
+    --source /root/autodl-tmp/data/ShapeNet \
+    --manifest-dir /root/autodl-tmp/data/ShapeNet/geohof_meta/manifest \
+    --out /root/geohof_subset --val 16 --train 64 --views 0
+tar -czf geohof_subset.tgz -C /root geohof_subset
+# 连同 runs/geohof/last.pt（约 190 MB）一起下载
+
+# 本地
+tar -xzf geohof_subset.tgz
+python scripts/diagnose_run.py --checkpoint last.pt --split val \
+    --num-objects 16 --recalibrate-bn 64 --use-batch-stats \
+    data.root=geohof_subset data.manifest_dir=geohof_subset/manifest
+python -m geohof.evaluate --checkpoint last.pt --split val \
+    --max-objects 16 --num-points 20000 --bn-batch-stats \
+    data.root=geohof_subset data.manifest_dir=geohof_subset/manifest
+```
+
+8 GB 笔记本显存跑 100k 点会紧张，本地用 `--num-points 20000` 即可（相对比较不受影响）。
+`diagnose_run.py` 会直接告出是“eval 比 train 差很多”（BN）还是“两种模式都爆炸”（映射外推）。
+
+**Q: epoch 2 的验证均值反而下降了 / 抖动很大？**
+先确认看的是哪个数：训练日志里的 `chamfer` 是**未乘 10 的平方距离**，验证行里的 `chamfer`
+是 **L1 ×10**，两者不可直接比较。其次：
+- 旧的验证子集按 manifest 顺序取前 128 个物体，而 manifest 按类别排序 → 只验证了第一个
+  类别，波动大且不具代表性；现已改为**打乱后的固定子集**。
+- 默认验证只采样 10k 点（最终评测 100k），绝对值会偏高，但 epoch 间趋势仍可用。
+- 多卡 DDP 会把每个 epoch 的优化步数除以 GPU 数（5 epochs 只相当于论文 1/4–1/2 的更新量），
+  收敛会明显变慢；严格复现请单卡。
+- 先用 `python scripts/overfit_test.py` 做一次"单物体过拟合"体检：300 步内 Chamfer 应下降
+  一个数量级（实测 fp32/bf16/fp16 分别降到初始的 5.7%/5.8%/5.2%），否则是代码/配置问题。
+
+**Q: bf16 会不会掉点？**
+本仓库实测：在固定目标上训练 300 步，fp32 / bf16 / fp16 的 Chamfer 收敛曲线几乎重合
+（最终值为初始的 5.7% / 5.8% / 5.2%）。bf16 的输出量化误差约 0.007（Chamfer ×10 单位，
+约为目标 0.141 的 5%），fp16 约 0.0002。因此 bf16 不是"epoch 2 变差"的原因；另外 batch=1
+时 AMP 没有速度收益（本地实测 fp32 37 it/s、bf16 27 it/s），追求复现精度可直接 `amp=off`。
+若仍想用 AMP，`model.mapping.precision=fp32`（默认）保证 3D 坐标不被量化。
+
+
 减少 `train.epochs`、用 `prepare_shapenet.py --max-models` 取子集、`data.train_views=[0,6,12,18]`
 把每 epoch 步数降到 1/6；报告中注明即可。
 
@@ -454,3 +548,4 @@ G=2000 时 16 MB/物体；`data.geo_cache_size` 控制每 worker 缓存数量。
 ```
 
 本项目代码以 MIT License 发布（见 [`LICENSE`](LICENSE)）。论文与数据集的版权归原作者所有。
+

@@ -32,7 +32,8 @@
 | 超参数 | 论文值 | 配置键 | 本复现 | 出处 / 备注 |
 |---|---|---|---|---|
 | 图像特征维度 | 512 | `model.encoder.out_dim` | 512 | 补充材料 A.1 |
-| 编码器预训练 | 否（从头训练） | `model.encoder.pretrained` | `false` | 专利 US11380061B2："without using any pre-trained weights" |
+| 编码器预训练 | 否（从头训练） | `model.encoder.pretrained` | `false`（`paper_stable.yaml` 用 `true`） | 专利 US11380061B2："without using any pre-trained weights"；论文未说明 backbone |
+| 编码器 BatchNorm | 未说明 | `model.encoder.bn_track_stats` | `true`（稳定配置 `false`） | batch=1 时 train/eval 统计不一致，见 §12.6 |
 | HOF 隐藏层 | 4 × 128 | `model.hof.hidden` | `[128,128,128,128]` | 补充材料 Figure 5（重渲染后读出） |
 | 映射网络参数块 | 4 个（θ₁–θ₄） | `model.mapping.hidden` | `[128,128,128]` | Figure 5；宽度未标注 |
 | 测地线提升维度 K | 符号 K | `model.lifting_dim` | **9** | AAAI 版 Figure 1 caption："(9-dimensional) geodesic lifting coordinates" |
@@ -52,6 +53,7 @@
 | 评估采样点数 | 100,000 | `eval.num_points` | 100,000 | §4.1 |
 | 评估视角 | 第一张 | `eval.view` | 0 | OccNet 测试用 `000.jpg` |
 | 法向邻域 k | 未说明 | `eval.normals.knn` | 30 | PCA 邻域 |
+| 映射网络精度 | 未说明（论文为全 fp32） | `model.mapping.precision` | `fp32` | AMP 打开时仍保持坐标全精度 |
 | 图表数（网格） | 20 | `apps.mesh.charts` | 20 | 补充材料 B |
 | 网格拟合步数 | 100 | `apps.mesh.steps` | 100 | 补充材料 B |
 
@@ -244,7 +246,7 @@ chamfer_L1   = 0.5 * (completeness + accuracy)
 
 ## 10. 验证：单元测试覆盖了什么
 
-`python -m pytest tests -q`（26 个测试）：
+`python -m pytest tests -q`（29 个测试）：
 
 | 测试 | 验证内容 |
 |---|---|
@@ -270,3 +272,206 @@ chamfer_L1   = 0.5 * (completeness + accuracy)
 - **图表数**：`apps.mesh.charts ∈ {6, 12, 20, 40}`。
 
 这些实验都可以用同一套 config 覆盖，无需改代码，适合写进课程报告的分析章节。
+
+---
+
+## 12. 训练异常排查（epoch 间指标变差 / 抖动）
+
+如果服务器上看到 "epoch 2 的均值比 epoch 1 差"，按下面顺序排查。以下结论都来自本仓库的
+代码复核与实测。
+
+### 12.1 验证子集曾经不是"全量随机"（已修复）
+
+旧实现：`train.py` 构建 val loader 时没有打乱，而 `prepare_shapenet.py` 生成的 manifest
+**按类别排序**；`Evaluator.run(max_objects=train.val_objects)` 又只取前 128 个 → 验证集
+实际只是**第一个类别（02691156 airplane）的前 128 个物体**。这种子集噪声大、且完全不代表
+其余 12 类，epoch 间上下浮动很正常。
+
+现已改为 `shuffle=True`：每个 epoch 使用**同一个打乱后的固定子集**（跨类别），既可跨 epoch
+比较，又不会因为换子集而"无故变差"。若你的 run 是在此修复前启动的，验证曲线不可用于判断
+模型好坏；请用 `last.pt` 在完整 test split 上重新评估（`scripts/eval_shards.sh`）。
+
+另外，训练日志里的 `chamfer` 是 **Eq.1 的平方距离（未乘系数）**，验证/评估行的 `chamfer`
+是 **L1 ×10**；两者的绝对值和量纲都不同，不要直接比较"训练均值下降/上升"。
+
+### 12.2 混合精度：不是主因，但建议 `amp=off`
+
+在固定球面目标上做 300 步单物体过拟合（`scripts/overfit_test.py`），三种精度的 Chamfer-L1×10
+都从 ~4.47 降到 ~0.25：
+
+| 精度 | 最终 / 初始 | 备注 |
+|---|---|---|
+| fp32 | 0.057 | 论文设置 |
+| bf16 | 0.058 | Ampere+ 的 `auto` 会选它 |
+| fp16 | 0.052 | V100/T4 的 `auto` 会选它 |
+
+输出量化误差（把收敛量级的点云转成 bf16 再转回）：bf16 最大 7.8e-4、Chamfer 差异 0.0074
+（目标 0.141 的 ~5%）；fp16 约 0.0002。也就是说 bf16 会带来一个很小的精度地板，但**不会**
+让第 2 个 epoch 明显变差。
+
+两点实现细节：
+- `optim.amp=auto` 在 V100（capability 7.0）上选 fp16；如果日志里出现 bf16，说明卡是
+  Ampere 或更新。旧代码对 V100 强制 bf16 会直接报错，因此不会"静默用错"。
+- 映射网络的输出就是最终 3D 坐标，现已默认在 autocast 之外以 fp32 计算
+  （`model.mapping.precision=fp32`），避免坐标被 bf16 量化。
+
+batch=1 时 AMP 没有速度收益（本地实测 fp32 37 it/s vs bf16 27 it/s），所以**复现实验建议
+直接 `optim.amp=off`**；省显存/提速的意义主要在多卡大 batch 场景。
+
+### 12.3 多卡 DDP 会让"5 epochs"缩水
+
+`ObjectViewSampler` 按 rank 切分**物体**，每个 rank 仍跑自己物体的全部 24 个视角。因此：
+
+```
+每 epoch 优化步数 ≈ 735,864 / world_size
+5 epochs 的总更新量 ≈ 论文的 1/world_size
+```
+
+等效 batch 也变成 `world_size`（梯度取平均）。这会让收敛明显变慢，看起来像"第 2 个 epoch
+变差/停滞"。**严格复现请用单卡**；如果必须多卡，请按线性缩放调大 lr 或把 epochs 乘以
+`world_size`，并在报告中注明。
+
+### 12.4 编码器：从头训练是合理的，但 backbone 是假设
+
+论文正文只说 "an image encoder"，补充材料只说输出 512 维特征；**没有**说明 backbone，
+也没有说是否 ImageNet 预训练。唯一直接证据是专利 US11380061B2 的 "a convolutional neural
+network (CNN) **without using any pre-trained weights**"。所以本仓库默认"从头训练"有依据，
+但 ResNet-18 这个 backbone 是假设（OccNet 用的是 ImageNet 预训练的 ResNet-18）。
+
+如果你怀疑预训练是差距来源，可以做一次 200 物体 × 1 epoch 的 A/B：
+
+```bash
+# 需要 torchvision（服务器可联网预下载权重）
+python -m geohof.train --config configs/paper.yaml --run-dir runs/ab_scratch \
+    data.manifest_dir=$META data.root=$DATA_ROOT data.gt_points=3000 \
+    model.encoder.pretrained=false train.epochs=1 train.max_steps=3000
+python -m geohof.train --config configs/paper.yaml --run-dir runs/ab_pretrained \
+    data.manifest_dir=$META data.root=$DATA_ROOT data.gt_points=3000 \
+    model.encoder.pretrained=true train.epochs=1 train.max_steps=3000
+```
+
+比较 3,000 步后的训练 Chamfer 与验证 Chamfer：预训练明显更好且更稳，说明论文很可能用了
+预训练权重；两者接近则说明"从头训练 + lr 1e-5"只是收敛慢，不是错误。
+
+### 12.5 推荐的排查顺序
+
+1. `python scripts/check_env.py`：确认 CUDA、BLAS、autocast 正常。
+2. `python scripts/overfit_test.py --amp off`：300 步内 Chamfer 不降一个数量级 → 代码/配置问题。
+3. `grep -E "precision|epoch .* train|validation" runs/*/train.log`：确认 amp、world_size、
+   以及验证行是"打乱子集"（修复后的日志会打印 `precision: amp=...`）。
+4. `nvidia-smi --query-gpu=name,compute_cap,memory.used --format=csv`：确认 GPU 与 AMP 分支。
+5. 单卡重跑 1–2 个 epoch（或子集），再看趋势；不要在 DDP + 子集 + bf16 同时开启时判断收敛性。
+
+### 12.6 服务器实测：验证点云爆到 8–12（2026-11-19）
+
+服务器报告（AutoDL RTX 4080 SUPER 32GB，PyTorch 2.8，17–20 it/s）的关键读数：
+
+| 时间 | 训练 Chamfer（平方） | 验证 Chamfer（×10） | 法向 Geo/Euc |
+|---|---|---|---|
+| epoch 1 | 0.00656 | 0.544 | 0.689 / 0.649 |
+| epoch 2 | 0.00360 | **12.87** | 0.548 / 0.542 |
+
+训练 loss 持续下降，但验证时约 10% 的**未见物体**坐标达到 8–12（物体尺度约 0.5）。
+这不是验证子集噪声，也不是推理精度问题——评测的 `model.predict` 本来就在 autocast 之外
+（fp32），所以爆炸已经写进了权重。
+
+**机制（按可能性排序）**
+
+1. **BatchNorm + batch size 1 的 train/eval 统计不一致（首要嫌疑）**
+   训练时 BN 用每张图自身的空间统计，推理时用滑动平均。论文 batch=1，这个差异天然存在；
+   本复现的 HOF 输出的是映射网络的**全部权重** θ，θ 经过 4 层映射网络相当于被放大到高次幂：
+   特征偏移 2× 就可能让输出偏移 ~16×。本机受控实验（单图、500 步）中 eval 模式 Chamfer
+   0.34 vs train 模式 0.11，已经能看到 3× 的差异；在未见物体上放大到 20× 是合理的。
+   验证方法：`scripts/diagnose_run.py --recalibrate-bn 64`，若 recalibrate 后恢复 → 确认。
+2. **从头训练的编码器泛化不足**
+   epoch 1 验证 0.544，而论文 airplane 是 0.099（5.5×）。论文没有说 backbone、也没说预训练；
+   专利写的是 "without using any pre-trained weights"，但 OccNet 用的是 ImageNet ResNet-18。
+   若训练 3,000 步后 pretrained 明显更好，则论文大概率用了预训练权重。
+3. **无界的超网络 + 无正则**
+   Adam 1e-5、无 weight decay、无梯度裁剪，训练 1.7M 步后 HOF 权重可以增长到在未见特征上
+   外推的程度；这与"train 降、val 爆"的典型过拟合曲线一致。
+4. **bf16**：受控实验里 fp32/bf16/fp16 收敛曲线几乎重合（§12.2），不是主因；而且 batch=1
+   时 AMP 没有速度收益。
+
+**已加入仓库的修正（`configs/paper_stable.yaml`）**
+
+```yaml
+model:
+  encoder: {pretrained: true, bn_track_stats: false}
+optim: {amp: off, grad_clip: 1.0}
+train: {val_objects: 256}          # 加上 train.py 的 val shuffle
+```
+
+**服务器上的 10 分钟诊断**
+
+```bash
+# 1) 训练链路是否正常
+python scripts/overfit_test.py --amp off
+
+# 2) 当前 checkpoint 的逐物体诊断：eval vs train 模式、最大坐标、BN 重校准
+python scripts/diagnose_run.py --checkpoint runs/geohof/last.pt --split val \
+    --num-objects 16 --recalibrate-bn 64 \
+    data.root=/root/autodl-tmp/data/ShapeNet \
+    data.manifest_dir=/root/autodl-tmp/data/ShapeNet/geohof_meta/manifest
+
+# 3) 3,000 步 A/B：从头 vs ImageNet，fp32 + 稳定化
+python -m geohof.train --config configs/paper_stable.yaml --run-dir runs/ab_scratch \
+    model.encoder.pretrained=false train.max_steps=3000 train.epochs=1 \
+    data.root=... data.manifest_dir=...
+python -m geohof.train --config configs/paper_stable.yaml --run-dir runs/ab_pretrained \
+    model.encoder.pretrained=true train.max_steps=3000 train.epochs=1 \
+    data.root=... data.manifest_dir=...
+```
+
+**决策树**
+
+- 若 `diagnose_run.py` 显示 eval ≫ train、recalibrate 后大幅恢复 → 权重本身可用，评测前
+  recalibrate BN 即可；新 run 用 `bn_track_stats=false`。若不想重训，可加
+  `--use-batch-stats`（诊断）或 `geohof.evaluate --bn-batch-stats`（评测）让 BN 在推理时
+  使用 batch 统计——这能抢救当前 checkpoint，但属于对 batch=1 的评测修正，报告中需说明。
+- 若 train/val 都爆炸（映射外推）→ 当前权重不可用于表格；**停止当前 run**，用
+  `paper_stable.yaml` 重训（3,000 步 A/B 确认 pretrained 更好后再全量）。
+- 若截止日期 < 2–3 天：保留 `best.pt`（epoch 1）与 `epoch_001.pt` 作为"部分复现/负结果"，
+  在报告中如实说明不稳定现象与原因；`last.pt`（epoch 2+）不要用于 Table 1/2。
+
+> 注意：这台服务器上的 run 是在"验证集打乱"修复之前启动的，验证曲线只代表前 128 架飞机，
+> 拉取最新代码后验证才有代表性。评测 100k 点的速度约 2.8 s/物体，全测试集单进程约 8 小时。
+
+### 12.7 本地验证服务器 run（无需 73 GB 数据）
+
+本地分两层验证：
+
+**A. 纯本地（合成数据）**：`pytest`（29 个）、`scripts/overfit_test.py`、合成数据上的精度/BN
+A/B。本机实测：40 个基元、1,200 步后 eval Chamfer 0.841 vs train 0.713（差 ~18%），
+max|x|≈0.55 始终有界——**合成数据复现不了服务器上的 20× 爆炸**，所以它只能证明代码链路正常，
+不能替代对真实 checkpoint 的诊断。
+
+**B. 带 checkpoint（推荐）**：服务器只打包几十个物体，本地完整复现诊断：
+
+```bash
+# 服务器
+python scripts/make_subset.py \
+    --source /root/autodl-tmp/data/ShapeNet \
+    --manifest-dir /root/autodl-tmp/data/ShapeNet/geohof_meta/manifest \
+    --out /root/geohof_subset --val 16 --train 64 --views 0
+tar -czf geohof_subset.tgz -C /root geohof_subset
+# 下载 geohof_subset.tgz + runs/geohof/last.pt（约 190 MB）
+
+# 本地
+tar -xzf geohof_subset.tgz
+python scripts/diagnose_run.py --checkpoint last.pt --split val \
+    --num-objects 16 --recalibrate-bn 64 --use-batch-stats \
+    data.root=geohof_subset data.manifest_dir=geohof_subset/manifest
+python -m geohof.evaluate --checkpoint last.pt --split val \
+    --max-objects 16 --num-points 20000 --bn-batch-stats \
+    data.root=geohof_subset data.manifest_dir=geohof_subset/manifest
+```
+
+读法：
+- `chamfer_eval ≫ chamfer_train`、`max|x|_eval ≫ max|x|_train` → BN 统计问题；
+  `--use-batch-stats` / `--bn-batch-stats` 应显著恢复。
+- 两者都大、坐标都到 8–12 → 映射网络在未见物体上外推，当前权重不能用于表格，
+  需用 `paper_stable.yaml` 重训。
+- 8 GB 笔记本显存：本地评测用 `--num-points 20000`；`diagnose_run.py` 默认 10k，没问题。
+
+

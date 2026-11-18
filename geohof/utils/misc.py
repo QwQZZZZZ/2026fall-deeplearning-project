@@ -144,3 +144,23 @@ def stable_seed_from_string(text: str) -> int:
     import zlib
 
     return zlib.crc32(text.encode("utf-8")) & 0xFFFFFFFF
+
+
+def use_batch_norm_stats(module: torch.nn.Module) -> int:
+    """Make every BatchNorm layer normalise with batch statistics in eval mode.
+
+    With batch size 1, training uses each image's own spatial statistics while
+    evaluation uses running averages.  Switching ``track_running_stats`` off (and
+    dropping the running buffers) makes train and eval consistent, which can
+    rescue a checkpoint trained with batch size 1 whose evaluation statistics
+    drifted.  Returns the number of modified layers.
+    """
+    count = 0
+    for submodule in module.modules():
+        if isinstance(submodule, torch.nn.modules.batchnorm._BatchNorm):
+            submodule.track_running_stats = False
+            submodule.running_mean = None
+            submodule.running_var = None
+            submodule.num_batches_tracked = None
+            count += 1
+    return count

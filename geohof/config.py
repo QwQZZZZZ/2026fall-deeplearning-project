@@ -84,6 +84,11 @@ DEFAULTS: Dict[str, Any] = {
             "pretrained": False,
             "out_dim": 512,
             "freeze": False,
+            # BatchNorm with batch size 1 normalises each image by its own
+            # statistics in train mode but by running averages in eval mode.
+            # Set false to use batch statistics in both modes (removes the
+            # train/eval mismatch that the hypernetwork can amplify).
+            "bn_track_stats": True,
         },
         "hof": {
             # Recovered Figure 5: 512 -> 128 -> 128 -> 128 -> 128 -> theta.
@@ -99,6 +104,10 @@ DEFAULTS: Dict[str, Any] = {
             # "fan_in" rescales generated weights by 1/sqrt(fan_in), which
             # keeps activations well behaved; "none" uses raw hypernet output.
             "weight_scaling": "fan_in",
+            # Precision of the mapping network.  "fp32" (paper setting) keeps
+            # the final 3D coordinates in full precision even when AMP is on;
+            # "amp" lets autocast also cover the mapping network.
+            "precision": "fp32",
         },
     },
     "loss": {
