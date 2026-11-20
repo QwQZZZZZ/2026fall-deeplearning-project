@@ -1,0 +1,9 @@
+[01:59:18] INFO: --- test (4 objects) ---
+[01:59:18] INFO: chamfer          1.335627
+[01:59:18] INFO: normal_euclid    0.501707
+[01:59:18] INFO: normal_geo       0.512175
+[01:59:18] INFO: mean-of-classes chamfer          1.335627
+[01:59:18] INFO: mean-of-classes normal_euclid    0.501707
+[01:59:18] INFO: mean-of-classes normal_geo       0.512175
+[01:59:18] INFO: elapsed: 11.3 s
+[01:59:18] INFO: wrote outputs/trial_eval_4.json and outputs/trial_eval_4.csv

@@ -1,0 +1,126 @@
+run:
+  name: smoke
+  out_dir: runs
+  seed: 0
+  deterministic: false
+  dist: none
+  resume: null
+  dir: runs/smoke
+data:
+  name: synthetic
+  root: data
+  manifest_dir: manifest
+  splits:
+    train: train.json
+    val: val.json
+    test: test.json
+  image_size: 64
+  num_views: 4
+  train_views: null
+  eval_view: 0
+  num_workers: 0
+  prefetch_factor: 4
+  pin_memory: true
+  persistent_workers: true
+  gt_points: 1000
+  geo_points: 300
+  geo_knn: 10
+  geo_cache_size: 2
+  image_mean:
+  - 0.485
+  - 0.456
+  - 0.406
+  image_std:
+  - 0.229
+  - 0.224
+  - 0.225
+  augment: false
+  synthetic:
+    num_objects: 4
+    shapes:
+    - sphere
+    - cube
+    - torus
+    - cone
+    views: 4
+    normals: true
+model:
+  domain: sphere_volume
+  lifting_dim: 5
+  encoder:
+    arch: smallcnn
+    pretrained: false
+    out_dim: 128
+    freeze: false
+  hof:
+    hidden:
+    - 64
+    - 64
+    activation: relu
+    dropout: 0.0
+  mapping:
+    hidden:
+    - 64
+    - 64
+    activation: relu
+    weight_scaling: fan_in
+loss:
+  chamfer:
+    weight: 1.0
+    mode: l2
+  geodesic:
+    weight: 0.1
+    knn: 3
+    sigma: 1.0
+    chunk: 128
+optim:
+  name: adam
+  lr: 0.0001
+  weight_decay: 0.0
+  betas:
+  - 0.9
+  - 0.999
+  grad_clip: null
+  amp: false
+  grad_accum: 1
+train:
+  epochs: 2
+  num_points: 128
+  batch_size: 1
+  log_every: 5
+  val_every: 1
+  val_objects: 2
+  val_points: 256
+  max_steps: 40
+  checkpoint_every: 1
+  checkpoint_every_steps: 20000
+  keep_last: 2
+eval:
+  num_points: 512
+  num_gt_points: 512
+  batch_size: 1
+  view: 0
+  chunk: 256
+  max_objects: null
+  normals:
+    knn: 8
+    space: geo
+  chamfer:
+    mode: l1
+    scale: 10.0
+  geodesic_error: false
+apps:
+  charts:
+    k: 20
+    num_points: 20000
+    tsne: true
+    seed: 0
+  mesh:
+    charts: 20
+    steps: 100
+    hidden:
+    - 128
+    - 128
+    - 128
+    grid: 32
+    lr: 0.001

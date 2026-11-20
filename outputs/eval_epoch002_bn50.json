@@ -1,0 +1,377 @@
+{
+  "overall": {
+    "chamfer": 0.15333821444310064,
+    "normal_geo": 0.7291147100925446,
+    "normal_euclid": 0.6557622396945954
+  },
+  "per_category": {
+    "02691156": {
+      "chamfer": 0.15333821444310064,
+      "normal_geo": 0.7291147100925446,
+      "normal_euclid": 0.6557622396945954
+    }
+  },
+  "per_category_counts": {
+    "02691156": 50
+  },
+  "num_objects": 50,
+  "evaluated_items": [
+    {
+      "id": "02691156/d18592d9615b01bbbc0909d98a1ff2b4",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d18f2aeae4146464bd46d022fd7d80aa",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d199612c22fe9313f4fb6842b3610149",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1a887a47991d1b3bc0909d98a1ff2b4",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1a8e79eebf4a0b1579c3d4943e463ef",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1b1c13fdec4d69ccfd264a25791a5e1",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1b28579fde95f19e1873a3963e0d14",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1b407350e61150942d79310bc7e47b3",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1cdd239dcbfd018bbf3143b1cb6076a",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1d308692cb4b6059a6e43b878d5b335",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1df81e184c71e0f26360e1e29a956c7",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1e3bba19cb9447dcf6c095014f481a4",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1e78f6226a9ac76fb2fba771d8219ff",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1e81c9479eb1b7da9263338bcc7d067",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d20e3ed9b3430672bbf3143b1cb6076a",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d21c556af88582754c3a35cee92bb95b",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d220ffb04a5ff31abd46d022fd7d80aa",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d221f607d5b5c553faac198e88c3dbb7",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d22521d217d89f8d5b1bb801ea1e2db7",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d23eecb0437107756c63b8b48495261a",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2412f19d33572dc4c3a35cee92bb95b",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d24e6c81b5261fe5ca2bd098b9203af",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d24f2a1da14a00ce16b34c3751bc447d",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d25572a7c7bd40a72d716a8ba99beff8",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d276954441de1e878a3d2bbe7d58317e",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2815b419e61dbb0b87697d3904b168b",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d281db2c631c0170991ade27bbcf967d",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2842bc324b3dac5bc0909d98a1ff2b4",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d28a3cd771b2bf1e71d03b466c72ce41",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2bf5f39131584c0a8cba409c4409ba9",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2c7b95823938833339bd6b570381585",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2daef39d1cb8d027089ddd41f4af842",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2e2e23f5be557e2d1ab3b031c100cb1",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2e99eeecebf0c77bd46d022fd7d80aa",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2f8a99bbdc387c8c5552bebbfa48bd7",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d2faf50d6d88dd0690baeef8ba5b93e5",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d30689ca6cdf2601f551b6c3f174499e",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d3198154076f49a86f0778e65d2e88ad",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d31a0f4f945775de5823df672991ed66",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d34eba7c2ce4db53adecb6fc00604132",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d353b227b279804190b1d6deb98feec6",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d3580448933d00fd90b1d6deb98feec6",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d37781e47470fa3d664a56105f5816ce",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d3856a35d1fb8536d8e727806889c9b0",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d38922599bc74f6da30fd8ce49679098",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d39075b8eb890a898deb28944f3f72ef",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d390f0246fd43cc8bd46d022fd7d80aa",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d3b39374c97d39da7dc01d89d8a05b74",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d3b9114df1d8a3388e415c6cf89025f0",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d3d788c1fb35227619ba010ddb4974fe",
+      "view": 0,
+      "category": "02691156"
+    }
+  ],
+  "seconds": 88.05285739898682,
+  "protocol": {
+    "version": 1,
+    "split": "test",
+    "seed": 0,
+    "code_sha256": "315d2d81a9e98c0007fa5c572d01056fd2cd72680dc8f8d4fb9c41b58f77f0e6",
+    "checkpoint_sha256": "2302368f81c2e886a66ac07d1035b1e6d5319831fe1bad7d9893c3fe4f3e0a71",
+    "dataset_sha256": "774f56e15d011252d8afeccc501822c74e238852483f427b85f88f05008f28e5",
+    "data": {
+      "name": "manifest",
+      "root": "/root/autodl-tmp/data/ShapeNet",
+      "manifest_dir": "/root/autodl-tmp/data/ShapeNet/geohof_meta/manifest",
+      "splits": {
+        "train": "train.json",
+        "val": "val.json",
+        "test": "test.json"
+      },
+      "image_size": 224,
+      "num_views": 24,
+      "train_views": null,
+      "eval_view": 0,
+      "gt_points": 10000,
+      "geo_points": 2000,
+      "geo_knn": 10,
+      "geo_cache_size": 8,
+      "image_mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "image_std": [
+        0.229,
+        0.224,
+        0.225
+      ],
+      "augment": false,
+      "synthetic": {
+        "num_objects": 32,
+        "shapes": [
+          "sphere",
+          "cube",
+          "torus",
+          "cone"
+        ],
+        "views": 8,
+        "normals": true
+      }
+    },
+    "eval": {
+      "num_points": 100000,
+      "num_gt_points": 100000,
+      "view": 0,
+      "chunk": 8192,
+      "max_objects": null,
+      "normals": {
+        "knn": 30,
+        "space": "both"
+      },
+      "chamfer": {
+        "mode": "l1",
+        "scale": 10.0
+      },
+      "geodesic_error": false
+    },
+    "model": {
+      "domain": "sphere_volume",
+      "lifting_dim": 9,
+      "encoder": {
+        "arch": "resnet18",
+        "pretrained": false,
+        "out_dim": 512,
+        "freeze": false
+      },
+      "hof": {
+        "hidden": [
+          128,
+          128,
+          128,
+          128
+        ],
+        "activation": "relu",
+        "dropout": 0.0
+      },
+      "mapping": {
+        "hidden": [
+          128,
+          128,
+          128
+        ],
+        "activation": "relu",
+        "weight_scaling": "fan_in"
+      }
+    },
+    "sampling": "per-object-view-seed-v1",
+    "normal_symmetric": true
+  },
+  "expected_num_objects": 8751,
+  "split": "test",
+  "checkpoint": "runs/geohof/epoch_002.pt",
+  "num_points": 100000,
+  "shard": 0,
+  "num_shards": 1,
+  "category_mean": {
+    "chamfer": 0.15333821444310064,
+    "normal_euclid": 0.6557622396945954,
+    "normal_geo": 0.7291147100925446
+  }
+}

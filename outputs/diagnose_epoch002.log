@@ -1,0 +1,25 @@
+checkpoint=runs/geohof/epoch_002.pt
+split=val objects=16 points=10000 amp_at_train=auto bn_track_stats=True
+id                               chamfer_eval chamfer_train max|x|_eval max|x|_train
+02691156/b7eefc4c25dd9e49238581dd5a8af82c        9.593         0.303        5.31         0.56
+02691156/b7f6e94ddb5ecc2366cf1b4a8fc3914e        6.068         0.194        3.22         0.58
+02691156/b7fd11d4af74b4ffddaa0161e9d3dfac        6.906         0.196        3.44         0.58
+02691156/b80131dacfa19f77337e02e3502c7536        3.191         0.495        1.33         0.52
+02691156/b80bd34ab330babbc8727b27ee96a4b7       10.736         0.116        5.50         0.55
+02691156/b812c2df636aa0218b96ae1a0a8b84ec        6.291         0.109        2.91         0.56
+02691156/b81339a2f1dbc0de9598ceb95c7f0752        5.308         0.260        2.66         0.50
+02691156/b82731071bd39b66e4c15ad8a2edd2e        4.500         0.118        1.84         0.56
+02691156/b831f60f211435df5bbc861d0124304c        6.413         0.197        2.53         0.51
+02691156/b837c3b8eec02a4967c54439d6177032        3.334         0.114        1.24         0.57
+02691156/b848dca797986bd69d175f8055b49b9        1.233         0.256        0.82         0.56
+02691156/b87185699318f4b635fc197bbabcd5bd        0.963         0.123        0.83         0.57
+02691156/b8720c5fee3264f735fc197bbabcd5bd        1.070         0.113        0.69         0.55
+02691156/b87cb85be0d8eedb44bf3710e93f8cf7        3.078         0.173        1.23         0.58
+02691156/b88fef1090e6d151b3f2b01de37c0b29        2.608         0.103        1.34         0.54
+02691156/b8ce3803485b620b2c674305897e1782        3.454         0.157        2.07         0.51
+
+mean chamfer eval=4.672 train=0.189 | objects with max|x|>2: 8/16
+worst objects: 02691156/b7eefc4c25dd9e49238581dd5a8af82c (5.3), 02691156/b7f6e94ddb5ecc2366cf1b4a8fc3914e (3.2), 02691156/b7fd11d4af74b4ffddaa0161e9d3dfac (3.4), 02691156/b80bd34ab330babbc8727b27ee96a4b7 (5.5), 02691156/b812c2df636aa0218b96ae1a0a8b84ec (2.9), 02691156/b81339a2f1dbc0de9598ceb95c7f0752 (2.7), 02691156/b831f60f211435df5bbc861d0124304c (2.5), 02691156/b8ce3803485b620b2c674305897e1782 (2.1)
+interpretation: eval >> train and max|x|_eval >> max|x|_train -> BN train/eval mismatch; both large -> the mapping itself extrapolates (encoder/generalisation), not just BN
+recalibrated 20 BN layers from 64 images
+after BN recalibration: mean chamfer=2.413 (was 4.672)
