@@ -27,6 +27,30 @@
 
 `group_report.md` 和 `retrain_decision.md` 写于训练中途（11 月 19 日凌晨），里面的步数和「还没跑完」已经过时。最终数字以本文件和 `test_eval_last_bn.csv` 为准。
 
+## 报告用图
+
+图在 [`outputs/figures/`](outputs/figures/)。用的是测试集每个类别的第一个物体、view 0。物体 id 在 [`outputs/figures/manifest.json`](outputs/figures/manifest.json)。生成脚本是 `scripts/make_report_figures.py`，分 `photos`、`infer`、`plot` 三步，因为无卡容器内存只有 2 GB。
+
+13 类各一张输入照片：
+
+![13 categories](outputs/figures/dataset_categories.png)
+
+同一架飞机的 24 个训练视角：
+
+![24 views](outputs/figures/airplane_views.png)
+
+`last.pt` 的编码器特征。中间是 ResNet-18 layer4 特征图在通道上的平均，右边是 512 维向量减去自身均值后排成 16×32。推理使用了 batch statistics。
+
+![encoder features](outputs/figures/encoder_features.png)
+
+这 13 张图的 512 维特征余弦相似度都在 0.91–0.99，所以色标收成 0.90–1.00，否则会看成一整片红色。对角线上是自己和自己。
+
+![feature similarity](outputs/figures/feature_similarity.png)
+
+输入、真值点云、以及 `last.pt` 的预测。点云在物体坐标系里，不是相机视角；预测只画了 8,000 个点，用来看形状，不是 100,000 点的表格指标。这四张的预测坐标最大绝对值都在 0.47–0.50。
+
+![prediction versus ground truth](outputs/figures/prediction_vs_gt.png)
+
 ## 最终测试集结果
 
 `runs/geohof/last.pt`，test split，8,751 个物体，预测点和真值各 100,000，`eval.view=0`，Chamfer 与法向 Euc/Geo 一起算。2026-11-20 15:35 开始，18:59 结束，12,238 秒，约 1.40 秒/物体。
