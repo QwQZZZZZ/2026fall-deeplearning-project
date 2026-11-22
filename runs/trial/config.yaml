@@ -1,0 +1,129 @@
+run:
+  name: geohof
+  out_dir: runs
+  seed: 0
+  deterministic: false
+  dist: none
+  resume: null
+  dir: runs/trial
+data:
+  name: manifest
+  root: /root/autodl-tmp/data/ShapeNet
+  manifest_dir: /root/autodl-tmp/data/ShapeNet/geohof_meta/manifest
+  splits:
+    train: train.json
+    val: val.json
+    test: test.json
+  image_size: 224
+  num_views: 24
+  train_views: null
+  eval_view: 0
+  num_workers: 4
+  prefetch_factor: 4
+  pin_memory: true
+  persistent_workers: true
+  gt_points: 10000
+  geo_points: 2000
+  geo_knn: 10
+  geo_cache_size: 8
+  image_mean:
+  - 0.485
+  - 0.456
+  - 0.406
+  image_std:
+  - 0.229
+  - 0.224
+  - 0.225
+  augment: false
+  synthetic:
+    num_objects: 32
+    shapes:
+    - sphere
+    - cube
+    - torus
+    - cone
+    views: 8
+    normals: true
+model:
+  domain: sphere_volume
+  lifting_dim: 9
+  encoder:
+    arch: resnet18
+    pretrained: false
+    out_dim: 512
+    freeze: false
+  hof:
+    hidden:
+    - 128
+    - 128
+    - 128
+    - 128
+    activation: relu
+    dropout: 0.0
+  mapping:
+    hidden:
+    - 128
+    - 128
+    - 128
+    activation: relu
+    weight_scaling: fan_in
+loss:
+  chamfer:
+    weight: 1.0
+    mode: l2
+  geodesic:
+    weight: 0.1
+    knn: 3
+    sigma: 1.0
+    chunk: 512
+optim:
+  name: adam
+  lr: 1.0e-05
+  weight_decay: 0.0
+  betas:
+  - 0.9
+  - 0.999
+  grad_clip: null
+  amp: auto
+  grad_accum: 1
+train:
+  epochs: 1
+  num_points: 1000
+  batch_size: 1
+  log_every: 20
+  val_every: 1
+  val_objects: 16
+  val_points: 10000
+  max_steps: 200
+  checkpoint_every: 1
+  checkpoint_every_steps: 20000
+  keep_last: 5
+eval:
+  num_points: 100000
+  num_gt_points: 100000
+  batch_size: 1
+  view: 0
+  chunk: 8192
+  max_objects: null
+  normals:
+    knn: 30
+    space: both
+  chamfer:
+    mode: l1
+    scale: 10.0
+  geodesic_error: false
+apps:
+  charts:
+    k: 6
+    num_points: 20000
+    tsne: true
+    seed: 0
+  mesh:
+    charts: 20
+    steps: 100
+    hidden:
+    - 128
+    - 128
+    - 128
+    grid: 32
+    lr: 0.001

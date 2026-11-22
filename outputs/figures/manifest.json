@@ -1,0 +1,74 @@
+{
+  "checkpoint": "runs/geohof/last.pt",
+  "split": "test",
+  "view": 0,
+  "bn_batch_stats": true,
+  "prediction_points": 8000,
+  "objects": [
+    {
+      "category": "02691156",
+      "name": "airplane",
+      "id": "02691156/d18592d9615b01bbbc0909d98a1ff2b4"
+    },
+    {
+      "category": "02828884",
+      "name": "bench",
+      "id": "02828884/c83b3192c338527a2056b4bd5d870b47"
+    },
+    {
+      "category": "02933112",
+      "name": "cabinet",
+      "id": "02933112/b06b351b939e279bc5ff6d1af2135fc9"
+    },
+    {
+      "category": "02958343",
+      "name": "car",
+      "id": "02958343/cbc946b4f4c022305e524bb779a94481"
+    },
+    {
+      "category": "03001627",
+      "name": "chair",
+      "id": "03001627/cbc47018135fc1b1462977c6d3c24550"
+    },
+    {
+      "category": "03211117",
+      "name": "display",
+      "id": "03211117/d7ab9503d7f6dac6b4382097c3e8bcf7"
+    },
+    {
+      "category": "03636649",
+      "name": "lamp",
+      "id": "03636649/d153ae6d65b31e00fcb8d8c6d4df8143"
+    },
+    {
+      "category": "03691459",
+      "name": "speaker",
+      "id": "03691459/c91e878553979be9c5c378bd9e63485"
+    },
+    {
+      "category": "04090263",
+      "name": "rifle",
+      "id": "04090263/ca2bafb1ba4b97a1683e3750b53385d5"
+    },
+    {
+      "category": "04256520",
+      "name": "sofa",
+      "id": "04256520/cc7b690e4d86b471397aad305ec14786"
+    },
+    {
+      "category": "04379243",
+      "name": "table",
+      "id": "04379243/cd4e8748514e028642d23b95defe1ce5"
+    },
+    {
+      "category": "04401088",
+      "name": "telephone",
+      "id": "04401088/d2f3eb92a31649647c17b7a9bb17a24"
+    },
+    {
+      "category": "04530566",
+      "name": "vessel",
+      "id": "04530566/cd67f7d1ba943b162f84cb7932f866fd"
+    }
+  ]
+}

@@ -59,7 +59,10 @@ def audit(root, manifest_dir, *, views=24, min_points=100000, paper_counts=False
                 raise ValueError(f"{identifier}: needs >= {min_points} GT points, got {len(points)}")
             extent = float(np.ptp(points, axis=0).max())
             min_extent, max_extent = min(min_extent, extent), max(max_extent, extent)
-            if extent <= 0 or np.abs(points).max() > 0.55:
+            # Official OccNet point clouds are float16 and are normalized by the
+            # non-watertight bbox, so coordinates sit slightly outside [-0.5, 0.5].
+            # On dataset_small_v1.1 the largest absolute coordinate is 0.5532.
+            if extent <= 0 or np.abs(points).max() > 0.60:
                 raise ValueError(f"{identifier}: expected non-degenerate geometry inside the normalized unit cube")
             categories[record["category"]] += 1
         if paper_counts and len(categories) != 13:

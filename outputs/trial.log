@@ -1,0 +1,20 @@
+[01:56:11] INFO: run directory: runs/trial
+[01:56:11] INFO: torch 2.8.0+cu128 | cuda 12.8 | devices 1
+[01:56:11] INFO: distributed=False rank=0 world_size=1 device=cuda:0
+[01:56:12] INFO: train objects=30661 views=24 (735864 steps/epoch) | val objects=16
+[01:56:12] INFO: parameters: encoder=11.18M hof=4.64M theta=35.1k total_trainable=15.82M
+[01:56:12] INFO: === epoch 1/1 ===
+[01:56:29] INFO: epoch 0 step 20/735864 loss=0.068546 chamfer=0.068540 geodesic=0.000055 (1.2 it/s) eta=174h59m37s
+[01:56:31] INFO: epoch 0 step 40/735864 loss=0.154080 chamfer=0.154013 geodesic=0.000667 (14.7 it/s) eta=13h52m20s
+[01:56:32] INFO: epoch 0 step 60/735864 loss=0.171689 chamfer=0.171605 geodesic=0.000842 (14.9 it/s) eta=13h43m34s
+[01:56:33] INFO: epoch 0 step 80/735864 loss=0.168591 chamfer=0.168509 geodesic=0.000823 (14.6 it/s) eta=13h58m15s
+[01:56:35] INFO: epoch 0 step 100/735864 loss=0.165116 chamfer=0.165042 geodesic=0.000743 (15.4 it/s) eta=13h16m48s
+[01:56:36] INFO: epoch 0 step 120/735864 loss=0.154824 chamfer=0.154761 geodesic=0.000627 (22.6 it/s) eta=9h03m29s
+[01:56:37] INFO: epoch 0 step 140/735864 loss=0.153409 chamfer=0.153352 geodesic=0.000573 (15.9 it/s) eta=12h52m55s
+[01:56:38] INFO: epoch 0 step 160/735864 loss=0.145107 chamfer=0.145053 geodesic=0.000545 (14.8 it/s) eta=13h50m25s
+[01:56:39] INFO: epoch 0 step 180/735864 loss=0.137287 chamfer=0.137236 geodesic=0.000508 (15.1 it/s) eta=13h29m59s
+[01:56:41] INFO: epoch 0 step 200/735864 loss=0.134830 chamfer=0.134780 geodesic=0.000490 (15.2 it/s) eta=13h28m00s
+[01:56:41] INFO: epoch 1 train: loss=0.134830 chamfer=0.134780 geodesic=0.000490
+[01:56:53] INFO: validation epoch 0: chamfer=1.3731 normal_geo=0.5216 normal_euclid=0.4629
+[01:56:54] INFO: new best checkpoint (chamfer=1.3731)
+[01:56:55] INFO: training finished after 200 steps

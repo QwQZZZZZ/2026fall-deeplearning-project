@@ -1,0 +1,167 @@
+{
+  "overall": {
+    "chamfer": 1.3776891254255477,
+    "normal_geo": 0.5021500941365957,
+    "normal_euclid": 0.49780490063130856
+  },
+  "per_category": {
+    "02691156": {
+      "chamfer": 1.3776891254255477,
+      "normal_geo": 0.5021500941365957,
+      "normal_euclid": 0.49780490063130856
+    }
+  },
+  "per_category_counts": {
+    "02691156": 8
+  },
+  "num_objects": 8,
+  "evaluated_items": [
+    {
+      "id": "02691156/d18592d9615b01bbbc0909d98a1ff2b4",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d18f2aeae4146464bd46d022fd7d80aa",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d199612c22fe9313f4fb6842b3610149",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1a887a47991d1b3bc0909d98a1ff2b4",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1a8e79eebf4a0b1579c3d4943e463ef",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1b1c13fdec4d69ccfd264a25791a5e1",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1b28579fde95f19e1873a3963e0d14",
+      "view": 0,
+      "category": "02691156"
+    },
+    {
+      "id": "02691156/d1b407350e61150942d79310bc7e47b3",
+      "view": 0,
+      "category": "02691156"
+    }
+  ],
+  "seconds": 25.442320585250854,
+  "protocol": {
+    "version": 1,
+    "split": "test",
+    "seed": 0,
+    "code_sha256": "8b51197ec8e5c4391dd806ca4551555ca0687e630845af7b9005512cf09ef18b",
+    "checkpoint_sha256": "5a25b2922ce20f1124ad876db691c931f5df2699d9108a4b0cdef819dc66d3f9",
+    "dataset_sha256": "774f56e15d011252d8afeccc501822c74e238852483f427b85f88f05008f28e5",
+    "data": {
+      "name": "manifest",
+      "root": "/root/autodl-tmp/data/ShapeNet",
+      "manifest_dir": "/root/autodl-tmp/data/ShapeNet/geohof_meta/manifest",
+      "splits": {
+        "train": "train.json",
+        "val": "val.json",
+        "test": "test.json"
+      },
+      "image_size": 224,
+      "num_views": 24,
+      "train_views": null,
+      "eval_view": 0,
+      "gt_points": 10000,
+      "geo_points": 2000,
+      "geo_knn": 10,
+      "geo_cache_size": 8,
+      "image_mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "image_std": [
+        0.229,
+        0.224,
+        0.225
+      ],
+      "augment": false,
+      "synthetic": {
+        "num_objects": 32,
+        "shapes": [
+          "sphere",
+          "cube",
+          "torus",
+          "cone"
+        ],
+        "views": 8,
+        "normals": true
+      }
+    },
+    "eval": {
+      "num_points": 100000,
+      "num_gt_points": 100000,
+      "view": 0,
+      "chunk": 8192,
+      "max_objects": null,
+      "normals": {
+        "knn": 30,
+        "space": "both"
+      },
+      "chamfer": {
+        "mode": "l1",
+        "scale": 10.0
+      },
+      "geodesic_error": false
+    },
+    "model": {
+      "domain": "sphere_volume",
+      "lifting_dim": 9,
+      "encoder": {
+        "arch": "resnet18",
+        "pretrained": false,
+        "out_dim": 512,
+        "freeze": false
+      },
+      "hof": {
+        "hidden": [
+          128,
+          128,
+          128,
+          128
+        ],
+        "activation": "relu",
+        "dropout": 0.0
+      },
+      "mapping": {
+        "hidden": [
+          128,
+          128,
+          128
+        ],
+        "activation": "relu",
+        "weight_scaling": "fan_in"
+      }
+    },
+    "sampling": "per-object-view-seed-v1",
+    "normal_symmetric": true
+  },
+  "expected_num_objects": 8751,
+  "split": "test",
+  "checkpoint": "runs/trial/last.pt",
+  "num_points": 100000,
+  "shard": 0,
+  "num_shards": 1,
+  "category_mean": {
+    "chamfer": 1.3776891254255477,
+    "normal_euclid": 0.49780490063130856,
+    "normal_geo": 0.5021500941365957
+  }
+}

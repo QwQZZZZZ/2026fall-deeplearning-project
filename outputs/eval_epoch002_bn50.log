@@ -1,0 +1,11 @@
+[04:11:52] INFO: BatchNorm: using batch statistics at inference (20 layers)
+[04:13:21] INFO: evaluated 50 objects (1.76 s/object)
+[04:13:21] INFO: --- test (50 objects) ---
+[04:13:21] INFO: chamfer          0.153338
+[04:13:21] INFO: normal_euclid    0.655762
+[04:13:21] INFO: normal_geo       0.729115
+[04:13:21] INFO: mean-of-classes chamfer          0.153338
+[04:13:21] INFO: mean-of-classes normal_euclid    0.655762
+[04:13:21] INFO: mean-of-classes normal_geo       0.729115
+[04:13:21] INFO: elapsed: 88.1 s
+[04:13:21] INFO: wrote outputs/eval_epoch002_bn50.json and outputs/eval_epoch002_bn50.csv
